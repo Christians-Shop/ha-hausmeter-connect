@@ -396,18 +396,21 @@ class MeterSubentryFlow(ConfigSubentryFlow):
         return {role: entries for role, entries in fitting.items() if entries}
 
     @staticmethod
-    def _problem(sensors: Mapping[str, str], positive: Mapping[str, str]) -> str | None:
-        """Was an der Zuordnung nicht stimmt."""
+    def _problem(
+        sensors: Mapping[str, str], positive: Mapping[str, str]
+    ) -> tuple[str, str] | None:
+        """Was an der Zuordnung nicht stimmt: Feld und Fehler."""
         if not sensors:
-            return "nothing_selected"
+            return "base", "nothing_selected"
         if len(set(sensors.values())) < len(sensors):
-            return "used_twice"
-        if any(name in sensors and name not in positive for name in DIRECTIONS):
-            return "direction_missing"
-        split = sum(name in sensors for name in SPLIT_POWER)
+            return "base", "used_twice"
+        for name in DIRECTIONS:
+            if name in sensors and name not in positive:
+                return name, "direction_missing"
+        split = [name for name in SPLIT_POWER if name in sensors]
         if split and "battery_power" in sensors:
-            return "power_twice"
-        return "power_incomplete" if split == 1 else None
+            return split[0], "power_twice"
+        return (split[0], "power_incomplete") if len(split) == 1 else None
 
     async def async_step_assign(
         self, user_input: dict[str, Any] | None = None
@@ -458,7 +461,11 @@ class MeterSubentryFlow(ConfigSubentryFlow):
             ids = {entry.entity_id: entry.id for entry in self._sensors}
             sensors = {role: ids[entity_id] for role, entity_id in values.items()}
             if problem := self._problem(sensors, positive):
-                errors["base"] = problem
+                field, error = problem
+                # Die Meldung steht am Abschnitt; am Anfang des langen Formulars sähe
+                # sie niemand.
+                place = next((k for k, v in sections.items() if field in v), field)
+                errors[place] = error
             else:
                 return self._save(
                     sensors,
@@ -532,7 +539,8 @@ class MeterSubentryFlow(ConfigSubentryFlow):
                 continue
             kept = {role: ident, **sensors}
             directions = {**self._old_positive, **positive}
-            if self._problem(kept, directions) in (None, "power_incomplete"):
+            problem = self._problem(kept, directions)
+            if problem is None or problem[1] == "power_incomplete":
                 sensors = kept
                 positive = {k: v for k, v in directions.items() if k in kept}
         data = {

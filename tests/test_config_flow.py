@@ -513,7 +513,7 @@ async def test_inverter(
     }
     # Was positiv heißt, sagt der Mensch.
     result = await configure(result["flow_id"], given)
-    assert result["errors"] == {"base": "direction_missing"}
+    assert result["errors"] == {"battery": "direction_missing"}
     assert _fields(result)["ac_power_positive"][0] == "exporting"
     given["battery"]["battery_power_positive"] = "discharging"
     result = await configure(result["flow_id"], given)
@@ -606,7 +606,7 @@ async def test_storage(
     result = await _type(hass, result, "storage")
     charge = {"battery_charge_power": "sensor.h_batterie"}
     result = await configure(result["flow_id"], charge)
-    assert result["errors"] == {"base": "power_incomplete"}
+    assert result["errors"] == {"battery_charge_power": "power_incomplete"}
     both = {**charge, "battery_discharge_power": "sensor.h_entladen"}
     result = await configure(
         result["flow_id"],
@@ -616,7 +616,7 @@ async def test_storage(
             "battery_power_positive": "charging",
         },
     )
-    assert result["errors"] == {"base": "power_twice"}
+    assert result["errors"] == {"battery_charge_power": "power_twice"}
     result = await configure(result["flow_id"], both)
     assert result["type"] is FlowResultType.CREATE_ENTRY
     (node,) = resolve(hass, empty.subentries.values()).nodes.values()

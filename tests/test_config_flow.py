@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 import json
 from pathlib import Path
 from typing import Any
@@ -22,16 +23,24 @@ from custom_components.hausmeter_connect.const import (
     CONF_ENTITY,
     CONF_METER_NUMBER,
     CONF_PASSWORD,
+    CONF_POSITIVE,
     CONF_SENSORS,
     CONF_TYPE,
     DOMAIN,
     SUBENTRY_METER,
 )
-from custom_components.hausmeter_connect.protocol import COUNTER_ROLES, serial_number
+from custom_components.hausmeter_connect.protocol import (
+    COUNTER_ROLES,
+    datapoints,
+    nodes,
+    serial_number,
+)
 from custom_components.hausmeter_connect.selection import (
+    DIRECTIONS,
     METER_TYPES,
-    PHASES,
+    SECTIONS,
     fitting_roles,
+    read,
     resolve,
 )
 
@@ -240,12 +249,13 @@ def _types(result: Result) -> tuple[str | None, list[str]]:
 def _fields(result: Result) -> dict[str, tuple[str | None, list[str]]]:
     """Werte mit vorgeschlagener Entität und Auswahl, die Phasen eingeschlossen."""
     schema = dict(result["data_schema"].schema)
-    if (phases := schema.pop("phases", None)) is not None:
-        schema |= phases.schema.schema
+    for name in ("phases", "pv", "battery", "ac"):
+        if (folded := schema.pop(name, None)) is not None:
+            schema |= folded.schema.schema
     return {
         str(key): (
             key.description["suggested_value"],
-            selector.config["include_entities"],
+            selector.config.get("include_entities") or selector.config["options"],
         )
         for key, selector in schema.items()
     }
@@ -267,7 +277,7 @@ async def test_add_and_edit_meter(
     configure = hass.config_entries.subentries.async_configure
     result = await _add(hass, empty, {CONF_DEVICE: house.meter})
     # Ob Strom oder Wärme, weiß Home Assistant nicht: Es gibt keinen Vorschlag.
-    assert _types(result) == (None, ["electricity", "heat"])
+    assert _types(result) == (None, list(METER_TYPES))
     result = await _type(hass, result, "electricity")
     assert result["description_placeholders"] == {"name": "Stromzähler"}
     fields = _fields(result)
@@ -297,6 +307,7 @@ async def test_add_and_edit_meter(
         CONF_TYPE: "electricity",
         CONF_SENSORS: {"energy_import_total": bezug},
         CONF_METER_NUMBER: None,
+        CONF_POSITIVE: {},
     }
 
     result = await empty.start_subentry_reconfigure_flow(hass, meter.subentry_id)
@@ -408,10 +419,16 @@ async def test_type_names_reach_the_dialog(
 ) -> None:
     """Home Assistant liefert die Namen der Typen für den Dialog aus."""
     texts = await async_get_translations(hass, "de", "selector", {DOMAIN})
-    prefix = f"component.{DOMAIN}.selector.meter_type.options"
-    assert texts == {
-        f"{prefix}.electricity": "Stromzähler",
-        f"{prefix}.heat": "Wärmemengenzähler",
+    prefix = f"component.{DOMAIN}.selector.meter_type.options."
+    assert {
+        key.removeprefix(prefix): text
+        for key, text in texts.items()
+        if key.startswith(prefix)
+    } == {
+        "electricity": "Stromzähler",
+        "heat": "Wärmemengenzähler",
+        "inverter": "Wechselrichter",
+        "storage": "Speicher",
     }
 
 
@@ -440,6 +457,194 @@ async def test_sensor_without_device(
     assert (result["type"], result["reason"]) == (FlowResultType.ABORT, "no_sensors")
 
 
+@pytest.fixture
+def hybrid(hass: HomeAssistant, house: House) -> str:
+    """Ein Hybrid-Wechselrichter mit Batterie und Netzseite."""
+    source = MockConfigEntry(domain="pv")
+    source.add_to_hass(hass)
+    device = dr.async_get(hass).async_get_or_create(
+        config_entry_id=source.entry_id, identifiers={("pv", "1")}, name="Hybrid"
+    )
+    for name, device_class, state_class, unit, value in (
+        ("pv", "power", "measurement", "kW", 3.2),
+        ("ertrag", "energy", "total_increasing", "kWh", 1200),
+        ("soc", "battery", "measurement", "%", 62),
+        ("batterie", "power", "measurement", "W", 500),
+        ("entladen", "power", "measurement", "W", 0),
+        ("netz", "power", "measurement", "W", 2600),
+    ):
+        entry = er.async_get(hass).async_get_or_create(
+            "sensor",
+            "pv",
+            name,
+            suggested_object_id=f"h_{name}",
+            config_entry=source,
+            device_id=device.id,
+            original_device_class=device_class,
+            unit_of_measurement=unit,
+            capabilities={"state_class": state_class},
+        )
+        house.ids[entry.entity_id] = entry.id
+        house.set(entry.entity_id, value)
+    return device.id
+
+
+def _values(hass: HomeAssistant, entry: MockConfigEntry) -> dict[str, float | None]:
+    points = resolve(hass, entry.subentries.values()).points
+    return {point.key: read(hass, point) for point in points}
+
+
+async def test_inverter(
+    hass: HomeAssistant, empty: MockConfigEntry, house: House, hybrid: str
+) -> None:
+    """Ein Hybrid spricht die vereinbarten Schlüssel, je Teil ein Kanal."""
+    configure = hass.config_entries.subentries.async_configure
+    result = await _add(hass, empty, {CONF_DEVICE: hybrid})
+    result = await _type(hass, result, "inverter")
+    assert _fields(result)["battery_soc"] == (None, ["sensor.h_soc"])
+    assert CONF_METER_NUMBER not in _fields(result)
+    given: dict[str, dict[str, str]] = {
+        "pv": {"pv_power": "sensor.h_pv", "pv_energy": "sensor.h_ertrag"},
+        "battery": {
+            "battery_soc": "sensor.h_soc",
+            "battery_power": "sensor.h_batterie",
+        },
+        "ac": {"ac_power": "sensor.h_netz", "ac_power_positive": "exporting"},
+    }
+    # Was positiv heißt, sagt der Mensch.
+    result = await configure(result["flow_id"], given)
+    assert result["errors"] == {"base": "direction_missing"}
+    assert _fields(result)["ac_power_positive"][0] == "exporting"
+    given["battery"]["battery_power_positive"] = "discharging"
+    result = await configure(result["flow_id"], given)
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    (meter,) = empty.subentries.values()
+    assert meter.data[CONF_POSITIVE] == {
+        "battery_power": "discharging",
+        "ac_power": "exporting",
+    }
+
+    (node,) = resolve(hass, empty.subentries.values()).nodes.values()
+    assert json.loads(datapoints(node)) == {
+        "v": 2,
+        "channels": [
+            {"key": "pv", "name": "PV-Eingang"},
+            {"key": "battery", "name": "Batterie"},
+            {"key": "ac", "name": "Netzseite"},
+        ],
+        "datapoints": [
+            {
+                "key": "pv-power",
+                "name": "PV-Leistung (− Erzeugung)",
+                "u": 27,
+                "role": "power_total",
+                "channel": "pv",
+            },
+            {
+                "key": "pv-energy",
+                "name": "PV-Ertrag gesamt",
+                "u": 30,
+                "role": "energy_export_total",
+                "channel": "pv",
+            },
+            {
+                "key": "soc",
+                "name": "Ladezustand",
+                "unit": "ratio",
+                "channel": "battery",
+            },
+            {
+                "key": "power",
+                "name": "Leistung (+ Laden, − Entladen)",
+                "u": 27,
+                "role": "power_total",
+                "channel": "battery",
+            },
+            {
+                "key": "ac-power",
+                "name": "Leistung Netzseite (+ Bezug, − Abgabe)",
+                "u": 27,
+                "role": "power_total",
+                "channel": "ac",
+            },
+        ],
+    }
+    assert json.loads(nodes(1, [node]))["nodes"][0]["type"] == "homeassistant_inverter"
+    assert _values(hass, empty) == {
+        "pv-power": -3200,
+        "pv-energy": 1200000,
+        "soc": 0.62,
+        "power": -500,
+        "ac-power": -2600,
+    }
+    # Ein Ladezustand über 100 % ist keiner.
+    house.set("sensor.h_soc", 140)
+    assert _values(hass, empty)["soc"] is None
+
+    # Beim Bearbeiten steht alles wieder da; ein deaktivierter Sensor bleibt samt
+    # Richtung zugeordnet, sein Wert geht aber nicht hinaus.
+    er.async_get(hass).async_update_entity(
+        "sensor.h_batterie", disabled_by=er.RegistryEntryDisabler.USER
+    )
+    assert "power" not in _values(hass, empty)
+    result = await empty.start_subentry_reconfigure_flow(hass, meter.subentry_id)
+    result = await _type(hass, result, "inverter")
+    assert _fields(result)["ac_power_positive"][0] == "exporting"
+    before = dict(meter.data)
+    given["battery"] = {"battery_soc": "sensor.h_soc"}
+    await configure(result["flow_id"], given)
+    (meter,) = empty.subentries.values()
+    assert dict(meter.data) == before
+
+
+async def test_storage(
+    hass: HomeAssistant, empty: MockConfigEntry, house: House, hybrid: str
+) -> None:
+    """Laden und Entladen in zwei Sensoren ergeben eine Leistung mit Vorzeichen."""
+    configure = hass.config_entries.subentries.async_configure
+    result = await _add(hass, empty, {CONF_DEVICE: hybrid})
+    result = await _type(hass, result, "storage")
+    charge = {"battery_charge_power": "sensor.h_batterie"}
+    result = await configure(result["flow_id"], charge)
+    assert result["errors"] == {"base": "power_incomplete"}
+    both = {**charge, "battery_discharge_power": "sensor.h_entladen"}
+    result = await configure(
+        result["flow_id"],
+        {
+            **both,
+            "battery_power": "sensor.h_netz",
+            "battery_power_positive": "charging",
+        },
+    )
+    assert result["errors"] == {"base": "power_twice"}
+    result = await configure(result["flow_id"], both)
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    (node,) = resolve(hass, empty.subentries.values()).nodes.values()
+    assert node.type == "homeassistant_battery"
+    assert [(point.key, point.channel) for point in node.datapoints] == [
+        ("power", None)
+    ]
+    assert _values(hass, empty) == {"power": 500}
+    house.set("sensor.h_batterie", 0)
+    house.set("sensor.h_entladen", 800)
+    assert _values(hass, empty) == {"power": -800}
+    # Fehlt einer der beiden, gibt es keine halbe Leistung.
+    house.set("sensor.h_entladen", "unavailable")
+    assert _values(hass, empty) == {"power": None}
+    er.async_get(hass).async_remove("sensor.h_entladen")
+    assert not resolve(hass, empty.subentries.values()).nodes
+
+
+async def test_battery_alone_is_no_meter(
+    hass: HomeAssistant, empty: MockConfigEntry, hybrid: str
+) -> None:
+    """Einen Ladezustand hat auch ein Telefon."""
+    for name in ("pv", "ertrag", "batterie", "entladen", "netz"):
+        er.async_get(hass).async_remove(f"sensor.h_{name}")
+    result = await _add(hass, empty, {CONF_DEVICE: hybrid})
+    assert result["errors"] == {CONF_DEVICE: "no_sensors"}
+
+
 async def test_role_needs_a_matching_sensor(hass: HomeAssistant) -> None:
     """Zu einer Energie, die kein Zählerstand ist, gibt es keine Rolle."""
     sensor = er.async_get(hass).async_get_or_create(
@@ -459,11 +664,23 @@ def test_every_type_and_value_has_a_name(language: str) -> None:
     texts = json.loads(path.read_text(encoding="utf-8"))
     assert texts["selector"]["meter_type"]["options"].keys() == METER_TYPES.keys()
     assign = texts["config_subentries"]["meter"]["step"]["assign"]
-    phases = assign["sections"]["phases"]["data"]
-    assert phases.keys() == set(PHASES)
-    assert assign["data"].keys() | phases.keys() == {
-        role for roles in METER_TYPES.values() for role in roles
-    } | {CONF_METER_NUMBER}
+    directions = {
+        f"{name}_positive": set(values) for name, values in DIRECTIONS.items()
+    }
+    for name, values in directions.items():
+        assert texts["selector"][name]["options"].keys() == values
+
+    def named(roles: Iterable[str]) -> set[str]:
+        return {*roles, *({f"{role}_positive" for role in roles} & directions.keys())}
+
+    flat = {CONF_METER_NUMBER}
+    for meter_type, roles in METER_TYPES.items():
+        sections = SECTIONS.get(meter_type, {})
+        for name, members in sections.items():
+            assert assign["sections"][name]["data"].keys() == named(members)
+        folded = {role for members in sections.values() for role in members}
+        flat |= named(set(roles) - folded)
+    assert assign["data"].keys() == flat
 
 
 async def test_add_refuses(

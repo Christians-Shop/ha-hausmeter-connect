@@ -56,7 +56,7 @@
         },
         "type": {
           "title": "Type in HausMeter",
-          "description": "What does “{name}” measure? You can choose what fits its sensors. Home Assistant does not distinguish electricity from heat.",
+          "description": "What is “{name}”? You can choose what fits its sensors. Home Assistant does not make this distinction.\n\nFor an inverter with a battery, choose “Inverter”. “Storage” is for a battery that is its own device. HausMeter takes over the type when you allow the device there.",
           "data": {
             "type": "Type"
           }
@@ -72,10 +72,18 @@
             "power_total": "Total power",
             "heat_energy": "Heat energy (meter reading)",
             "heat_power": "Heat power",
-            "meter_number": "Meter number (optional)"
+            "meter_number": "Meter number (optional)",
+            "battery_soc": "State of charge",
+            "battery_power": "Battery power (one sensor)",
+            "battery_power_positive": "A positive value means",
+            "battery_charge_power": "Or: charging power",
+            "battery_discharge_power": "And: discharging power",
+            "battery_energy_charged": "Total charged (meter reading)",
+            "battery_energy_discharged": "Total discharged (meter reading)"
           },
           "data_description": {
-            "meter_number": "The entity that holds the number of your meter. HausMeter shows it to you when you create the meter."
+            "meter_number": "The entity that holds the number of your meter. HausMeter shows it to you when you create the meter.",
+            "battery_charge_power": "Only if charging and discharging are two sensors, both with positive values."
           },
           "sections": {
             "phases": {
@@ -91,6 +99,37 @@
                 "current_l2": "Current L2",
                 "current_l3": "Current L3"
               }
+            },
+            "pv": {
+              "name": "PV input",
+              "data": {
+                "pv_power": "PV power (positive when generating)",
+                "pv_energy": "Total PV yield (meter reading)"
+              }
+            },
+            "battery": {
+              "name": "Battery",
+              "data": {
+                "battery_soc": "State of charge",
+                "battery_power": "Battery power (one sensor)",
+                "battery_power_positive": "A positive value means",
+                "battery_charge_power": "Or: charging power",
+                "battery_discharge_power": "And: discharging power",
+                "battery_energy_charged": "Total charged (meter reading)",
+                "battery_energy_discharged": "Total discharged (meter reading)"
+              },
+              "data_description": {
+                "battery_charge_power": "Only if charging and discharging are two sensors, both with positive values."
+              }
+            },
+            "ac": {
+              "name": "Grid side",
+              "data": {
+                "ac_power": "Power at the inverter's grid connection",
+                "ac_power_positive": "A positive value means",
+                "ac_energy_import": "Drawn from the home (meter reading)",
+                "ac_energy_export": "Delivered to the home (meter reading)"
+              }
             }
           }
         }
@@ -101,7 +140,10 @@
         "no_sensors": "There is no enabled sensor for energy, power, voltage or current here.",
         "already_configured": "This meter already exists. You can edit it in the list.",
         "nothing_selected": "Assign an entity to at least one value.",
-        "used_twice": "Each entity can only be assigned to one value."
+        "used_twice": "Each entity can only be assigned to one value.",
+        "direction_missing": "Say what a positive power value means. HausMeter Connect does not guess.",
+        "power_twice": "For the battery, choose either one sensor for both directions or charging and discharging power.",
+        "power_incomplete": "Charging power needs discharging power, and vice versa. Choose both."
       },
       "abort": {
         "too_many_meters": "HausMeter accepts at most {limit} meters.",
@@ -113,7 +155,21 @@
     "meter_type": {
       "options": {
         "electricity": "Electricity meter",
-        "heat": "Heat meter"
+        "heat": "Heat meter",
+        "inverter": "Inverter",
+        "storage": "Storage"
+      }
+    },
+    "battery_power_positive": {
+      "options": {
+        "charging": "Battery is charging",
+        "discharging": "Battery is discharging"
+      }
+    },
+    "ac_power_positive": {
+      "options": {
+        "importing": "Inverter draws power",
+        "exporting": "Inverter delivers power"
       }
     }
   },

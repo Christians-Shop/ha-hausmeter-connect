@@ -49,6 +49,7 @@ from .const import (
     CONF_METER_NUMBER,
     CONF_PASSWORD,
     CONF_PORT,
+    CONF_POSITIVE,
     CONF_SENSORS,
     CONF_SITE_NAME,
     CONF_TYPE,
@@ -60,9 +61,12 @@ from .const import (
 from .pairing import Credentials, PairingClient, PairingError, PairingRequest
 from .protocol import MAX_NODES, serial_number
 from .selection import (
+    DIRECTIONS,
+    METER_CLASSES,
     METER_TYPES,
-    PHASES,
-    QUANTITIES,
+    NODE_TYPES,
+    SECTIONS,
+    SPLIT_POWER,
     entry_name,
     fitting_roles,
     is_meter_id,
@@ -73,7 +77,7 @@ from .selection import (
 
 _LOGGER = logging.getLogger(__name__)
 
-SECTION_PHASES = "phases"
+DIRECTION_SUFFIX = "_positive"
 
 
 class HausMeterConfigFlow(ConfigFlow, domain=DOMAIN):
@@ -238,6 +242,8 @@ class MeterSubentryFlow(ConfigSubentryFlow):
         # Bisherige Zuordnung, Rolle → Registry-ID.
         self._old: Mapping[str, str] = {}
         self._old_number: str | None = None
+        # Was ein positiver Wert bedeutet, je Feld mit wählbarer Richtung.
+        self._old_positive: Mapping[str, str] = {}
 
     async def async_step_user(
         self, user_input: dict[str, Any] | None = None
@@ -253,7 +259,7 @@ class MeterSubentryFlow(ConfigSubentryFlow):
             errors = self._pick(user_input)
             if not errors:
                 return await self.async_step_type()
-        classes = [str(device_class) for device_class in QUANTITIES]
+        classes = list(METER_CLASSES)
         schema = vol.Schema(
             {
                 vol.Optional(CONF_DEVICE): DeviceSelector(
@@ -332,6 +338,7 @@ class MeterSubentryFlow(ConfigSubentryFlow):
         }
         self._old = {role: entry.id for role, entry in found.items()}
         self._old_number = data.get(CONF_METER_NUMBER)
+        self._old_positive = data.get(CONF_POSITIVE, {})
         self._sensors = (
             usable_entries(self.hass, self._device_id)
             if self._device_id is not None
@@ -380,17 +387,45 @@ class MeterSubentryFlow(ConfigSubentryFlow):
             role: [entry for entry in self._sensors if role in fitting_roles(entry)]
             for role in METER_TYPES[meter_type]
         }
+        if meter_type in NODE_TYPES:
+            # Laden und Entladen getrennt geht nur mit zwei Sensoren.
+            if len(fitting[SPLIT_POWER[0]]) < 2:
+                fitting = {k: v for k, v in fitting.items() if k not in SPLIT_POWER}
+            if not any(v for k, v in fitting.items() if k != "battery_soc"):
+                return {}
         return {role: entries for role, entries in fitting.items() if entries}
+
+    @staticmethod
+    def _problem(sensors: Mapping[str, str], positive: Mapping[str, str]) -> str | None:
+        """Was an der Zuordnung nicht stimmt."""
+        if not sensors:
+            return "nothing_selected"
+        if len(set(sensors.values())) < len(sensors):
+            return "used_twice"
+        if any(name in sensors and name not in positive for name in DIRECTIONS):
+            return "direction_missing"
+        split = sum(name in sensors for name in SPLIT_POWER)
+        if split and "battery_power" in sensors:
+            return "power_twice"
+        return "power_incomplete" if split == 1 else None
 
     async def async_step_assign(
         self, user_input: dict[str, Any] | None = None
     ) -> SubentryFlowResult:
         """Jedem Wert in HausMeter eine Entität zuordnen."""
         candidates = self._candidates(self._type)
-        texts = text_entries(self.hass, self._device_id) if self._device_id else []
+        # Ein Wechselrichter oder Speicher trägt seine Seriennummer am Gerät.
+        texts = (
+            text_entries(self.hass, self._device_id)
+            if self._device_id and self._type not in NODE_TYPES
+            else []
+        )
+        sections = SECTIONS.get(self._type, {})
+        positive = dict(self._old_positive)
         numbers = {entry.id: entry.entity_id for entry in texts}
         number: str | None = None
         errors: dict[str, str] = {}
+        values: dict[str, Any]
         if user_input is None:
             number = numbers.get(self._old_number or "")
             shown = {entry.id: entry.entity_id for entry in self._sensors}
@@ -411,45 +446,71 @@ class MeterSubentryFlow(ConfigSubentryFlow):
                     (entry.entity_id for entry in texts if is_meter_id(entry)), None
                 )
         else:
-            values = {**user_input, **user_input.get(SECTION_PHASES, {})}
-            values.pop(SECTION_PHASES, None)
+            values = {**user_input}
+            for name in sections:
+                values |= values.pop(name, {})
+            positive = {
+                name: value
+                for name in DIRECTIONS
+                if (value := values.pop(name + DIRECTION_SUFFIX, None))
+            }
             number = values.pop(CONF_METER_NUMBER, None)
             ids = {entry.entity_id: entry.id for entry in self._sensors}
             sensors = {role: ids[entity_id] for role, entity_id in values.items()}
-            if not sensors:
-                errors["base"] = "nothing_selected"
-            elif len(set(sensors.values())) < len(sensors):
-                errors["base"] = "used_twice"
+            if problem := self._problem(sensors, positive):
+                errors["base"] = problem
             else:
                 return self._save(
                     sensors,
+                    {name: positive[name] for name in DIRECTIONS if name in sensors},
                     next((key for key, val in numbers.items() if val == number), None),
                 )
 
         def fields(roles: Iterable[str]) -> dict[Any, Any]:
-            return {
-                vol.Optional(
-                    role, description={"suggested_value": values.get(role)}
-                ): EntitySelector(
+            found: dict[Any, Any] = {}
+            for role in roles:
+                found[
+                    vol.Optional(
+                        role, description={"suggested_value": values.get(role)}
+                    )
+                ] = EntitySelector(
                     EntitySelectorConfig(
                         include_entities=[entry.entity_id for entry in candidates[role]]
                     )
                 )
-                for role in roles
-            }
+                if role in DIRECTIONS:
+                    name = role + DIRECTION_SUFFIX
+                    found[
+                        vol.Optional(
+                            name, description={"suggested_value": positive.get(role)}
+                        )
+                    ] = SelectSelector(
+                        SelectSelectorConfig(
+                            options=list(DIRECTIONS[role]),
+                            translation_key=name,
+                            mode=SelectSelectorMode.LIST,
+                        )
+                    )
+            return found
 
-        schema = fields(role for role in candidates if role not in PHASES)
+        folded = {role for roles in sections.values() for role in roles}
+        schema = fields(role for role in candidates if role not in folded)
         if numbers:
             schema[
                 vol.Optional(CONF_METER_NUMBER, description={"suggested_value": number})
             ] = EntitySelector(
                 EntitySelectorConfig(include_entities=list(numbers.values()))
             )
-        if phases := [role for role in candidates if role in PHASES]:
-            schema[vol.Required(SECTION_PHASES)] = section(
-                vol.Schema(fields(phases)),
-                {"collapsed": not any(role in values for role in phases)},
-            )
+        for name, members in sections.items():
+            if roles := [role for role in candidates if role in members]:
+                schema[vol.Required(name)] = section(
+                    vol.Schema(fields(roles)),
+                    # Der PV-Eingang ist bei einem Wechselrichter das Naheliegende.
+                    {
+                        "collapsed": name != "pv"
+                        and not any(role in values for role in roles)
+                    },
+                )
         return self.async_show_form(
             step_id="assign",
             data_schema=vol.Schema(schema),
@@ -459,19 +520,27 @@ class MeterSubentryFlow(ConfigSubentryFlow):
         )
 
     @callback
-    def _save(self, sensors: dict[str, str], number: str | None) -> SubentryFlowResult:
+    def _save(
+        self, sensors: dict[str, str], positive: dict[str, str], number: str | None
+    ) -> SubentryFlowResult:
         """Lege den Zähler an oder ändere ihn."""
         entities = er.async_get(self.hass).entities
         for role, ident in self._old.items():
             # Ein gerade deaktivierter Sensor stand nicht im Formular.
             entry = entities.get_entry(ident)
-            if entry and entry.disabled and role in METER_TYPES[self._type]:
-                sensors.setdefault(role, ident)
+            if not entry or not entry.disabled or role not in METER_TYPES[self._type]:
+                continue
+            kept = {role: ident, **sensors}
+            directions = {**self._old_positive, **positive}
+            if self._problem(kept, directions) in (None, "power_incomplete"):
+                sensors = kept
+                positive = {k: v for k, v in directions.items() if k in kept}
         data = {
             CONF_DEVICE: self._device_id,
             CONF_TYPE: self._type,
             CONF_SENSORS: sensors,
             CONF_METER_NUMBER: number,
+            CONF_POSITIVE: positive,
         }
         if self.source == SOURCE_RECONFIGURE:
             return self.async_update_and_abort(

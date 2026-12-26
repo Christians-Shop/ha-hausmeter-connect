@@ -40,8 +40,9 @@ geht den umgekehrten Weg, von Home Assistant in die Cloud.
 
 | Geräteklasse | Zustandsklasse | Rolle in HausMeter |
 |---|---|---|
-| Energie | `total`, `total_increasing` | Strom: Bezug (gesamt, Tarif 1, Tarif 2), Einspeisung gesamt. Wärme: Wärmemenge |
-| Leistung | `measurement` | Strom: Gesamt, Phase L1, L2, L3. Wärme: Wärmeleistung |
+| Energie | `total`, `total_increasing` | Strom: Bezug (gesamt, Tarif 1, Tarif 2), Einspeisung gesamt. Wärme: Wärmemenge. PV-Ertrag, geladen, entladen, Netzseite |
+| Leistung | `measurement` | Strom: Gesamt, Phase L1, L2, L3. Wärme: Wärmeleistung. PV, Batterie, Netzseite |
+| Ladezustand (Batterie) | `measurement` | Ladezustand eines Speichers oder Wechselrichters |
 | Spannung | `measurement` | Phase L1, L2, L3 |
 | Strom | `measurement` | Phase L1, L2, L3 |
 
@@ -49,7 +50,7 @@ Einheiten rechnet die Integration selbst um. Der Sensor braucht eine **eindeutig
 Kennung** (`unique_id`). Sensoren aus Integrationen haben sie, bei selbst
 geschriebenen Vorlagen trägst du sie nach.
 
-**Nicht unterstützt:** Temperatur, Wasser, Gas, Ladestand und Sensoren, die nur
+**Nicht unterstützt:** Temperatur, Wasser, Gas und Sensoren, die nur
 Text liefern.
 
 ### evcc
@@ -97,13 +98,25 @@ kannst du ihn jederzeit in der Liste.
 
 1. **Gerät wählen**, oder einen einzelnen Sensor, der zu keinem Gerät gehört.
    Kanäle, die Home Assistant als eigenes Gerät führt, wählst du einzeln.
-2. **Typ in HausMeter wählen:** Stromzähler oder Wärmemengenzähler. Home Assistant
-   unterscheidet Strom und Wärme nicht.
+2. **Typ in HausMeter wählen:** Stromzähler, Wärmemengenzähler, Wechselrichter oder
+   Speicher. Home Assistant unterscheidet das nicht. HausMeter übernimmt den Typ,
+   wenn du das Gerät dort zulässt.
 3. **Entitäten zuordnen:** Für jeden Wert in HausMeter wählst du die passende
    Entität. Was leer bleibt, wird nicht gesendet, auch später hinzukommende Sensoren
    nicht. HausMeter Connect rät nicht; nur bei HausMeter-Leseköpfen steht die
    Zuordnung fest und ist schon eingetragen. Steht die Nummer deines Zählers in
    einer Entität, kannst du sie als **Zählernummer** mitgeben.
+
+### Wechselrichter und Speicher
+
+- Ein **Wechselrichter** hat bis zu drei Teile: PV-Eingang, Batterie und Netzseite.
+  Ordne nur zu, was dein Gerät hat. Ein Wechselrichter mit Batterie bleibt ein
+  Wechselrichter.
+- Ein **Speicher** ist eine Batterie, die in Home Assistant ein eigenes Gerät ist.
+- **Vorzeichen:** Hersteller melden Leistung verschieden. Bei Batterie und Netzseite
+  gibst du deshalb an, was ein positiver Wert bedeutet. Stehen Laden und Entladen in
+  zwei Sensoren, wählst du beide. Die PV-Leistung muss bei Erzeugung positiv sein.
+- Alle Werte müssen zum selben Gerät in Home Assistant gehören.
 
 > [!IMPORTANT]
 > Gib einen **Zählerstand** nur bei fortlaufenden Werten an, nicht

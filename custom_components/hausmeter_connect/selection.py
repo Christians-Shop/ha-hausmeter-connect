@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Iterable, Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 import math
 from typing import Final
 
@@ -28,10 +28,26 @@ from homeassistant.util.unit_conversion import (
     ElectricPotentialConverter,
     EnergyConverter,
     PowerConverter,
+    UnitlessRatioConverter,
 )
 
-from .const import CONF_DEVICE, CONF_METER_NUMBER, CONF_SENSORS
-from .protocol import MAX_TEXT, Datapoint, MeterNumber, Node, node_key
+from .const import (
+    CONF_DEVICE,
+    CONF_METER_NUMBER,
+    CONF_POSITIVE,
+    CONF_SENSORS,
+    CONF_TYPE,
+)
+from .protocol import (
+    CONTRACT,
+    INVERTER,
+    MAX_TEXT,
+    STORAGE,
+    Datapoint,
+    MeterNumber,
+    Node,
+    node_key,
+)
 
 # Die Integration der HausMeter-Leseköpfe. Ihr `translation_key` ist die Rolle, die der
 # Lesekopf selbst meldet: Dort steht fest, was ein Sensor misst.
@@ -42,6 +58,35 @@ PHASES: Final = tuple(
     for kind in ("power", "voltage", "current")
     for phase in (1, 2, 3)
 )
+
+# Felder von Wechselrichter und Speicher: Schlüssel der Cloud und Vorzeichen. Ohne
+# Vorzeichen sagt der Mensch, was positiv bedeutet; die Hersteller machen es verschieden.
+CONTRACT_FIELDS: Final[Mapping[str, tuple[str, int | None]]] = {
+    "pv_power": ("pv-power", -1),
+    "pv_energy": ("pv-energy", 1),
+    "battery_soc": ("soc", 1),
+    "battery_power": ("power", None),
+    "battery_charge_power": ("power", 1),
+    "battery_discharge_power": ("power", -1),
+    "battery_energy_charged": ("energy-charged", 1),
+    "battery_energy_discharged": ("energy-discharged", 1),
+    "ac_power": ("ac-power", None),
+    "ac_energy_import": ("ac-energy-import", 1),
+    "ac_energy_export": ("ac-energy-export", 1),
+}
+# Was ein positiver Wert bedeuten kann; das Erste ist die Richtung der Cloud.
+DIRECTIONS: Final[Mapping[str, tuple[str, str]]] = {
+    "battery_power": ("charging", "discharging"),
+    "ac_power": ("importing", "exporting"),
+}
+# Zwei Sensoren, die zusammen eine Leistung ergeben.
+SPLIT_POWER: Final = ("battery_charge_power", "battery_discharge_power")
+
+PV_FIELDS: Final = ("pv_power", "pv_energy")
+BATTERY_FIELDS: Final = tuple(
+    name for name in CONTRACT_FIELDS if name.startswith("battery_")
+)
+AC_FIELDS: Final = ("ac_power", "ac_energy_import", "ac_energy_export")
 
 # Zählertypen im Dialog mit ihren Rollen in HausMeter. Ein neuer Typ ist hier eine Zeile
 # und braucht Texte in den Übersetzungen.
@@ -55,6 +100,15 @@ METER_TYPES: Final[Mapping[str, tuple[str, ...]]] = {
         *PHASES,
     ),
     "heat": ("heat_energy", "heat_power"),
+    "inverter": (*PV_FIELDS, *BATTERY_FIELDS, *AC_FIELDS),
+    "storage": BATTERY_FIELDS,
+}
+# Als was die Cloud den Knoten führt; ein Zähler braucht keine Angabe.
+NODE_TYPES: Final[Mapping[str, str]] = {"inverter": INVERTER, "storage": STORAGE}
+# Aufklappbare Abschnitte im Dialog.
+SECTIONS: Final[Mapping[str, Mapping[str, tuple[str, ...]]]] = {
+    "electricity": {"phases": PHASES},
+    "inverter": {"pv": PV_FIELDS, "battery": BATTERY_FIELDS, "ac": AC_FIELDS},
 }
 
 _TOTAL = (SensorStateClass.TOTAL, SensorStateClass.TOTAL_INCREASING)
@@ -83,13 +137,28 @@ QUANTITIES: Final[Mapping[str, Quantity]] = {
             "energy_import_t2",
             "energy_export_total",
             "heat_energy",
+            "pv_energy",
+            "battery_energy_charged",
+            "battery_energy_discharged",
+            "ac_energy_import",
+            "ac_energy_export",
         ),
     ),
     SensorDeviceClass.POWER: Quantity(
         "W",
         PowerConverter,
         _NOW,
-        ("power_total", "power_l1", "power_l2", "power_l3", "heat_power"),
+        (
+            "power_total",
+            "power_l1",
+            "power_l2",
+            "power_l3",
+            "heat_power",
+            "pv_power",
+            "battery_power",
+            *SPLIT_POWER,
+            "ac_power",
+        ),
     ),
     SensorDeviceClass.VOLTAGE: Quantity(
         "V",
@@ -103,14 +172,24 @@ QUANTITIES: Final[Mapping[str, Quantity]] = {
         _NOW,
         ("current_l1", "current_l2", "current_l3"),
     ),
+    # Ein Ladezustand allein macht noch keinen Zähler: Den hat auch jedes Telefon.
+    SensorDeviceClass.BATTERY: Quantity(
+        "ratio", UnitlessRatioConverter, _NOW, ("battery_soc",)
+    ),
 }
+METER_CLASSES: Final = tuple(
+    str(name) for name in QUANTITIES if name != SensorDeviceClass.BATTERY
+)
 
 
 @dataclass(frozen=True, slots=True)
 class Point:
-    """Verbindet einen Sensor mit seinem Datenpunkt."""
+    """Verbindet Sensoren mit ihrem Datenpunkt.
 
-    entity_id: str
+    Mehrere Sensoren werden mit ihrem Vorzeichen zusammengezählt.
+    """
+
+    sensors: tuple[tuple[str, int], ...]
     node: str
     key: str
     quantity: Quantity
@@ -153,10 +232,10 @@ def fitting_roles(entry: er.RegistryEntry) -> tuple[str, ...]:
 def usable_entries(hass: HomeAssistant, device_id: str) -> list[er.RegistryEntry]:
     """Alle Sensoren eines Geräts, die zu einer Rolle passen."""
     found = er.async_entries_for_device(er.async_get(hass), device_id)
-    return sorted(
-        (entry for entry in found if fitting_roles(entry)),
-        key=lambda entry: entry.entity_id,
-    )
+    usable = [entry for entry in found if fitting_roles(entry)]
+    if all(fitting_roles(entry) == ("battery_soc",) for entry in usable):
+        return []
+    return sorted(usable, key=lambda entry: entry.entity_id)
 
 
 @callback
@@ -257,23 +336,18 @@ def resolve(
         )
         if isinstance(hardware, dr.ChildDeviceEntry):
             hardware = None
-        points = [_point(entry, key, role) for entry, role in members]
-        selection.points.extend(points)
+        points = _points(hass, key, meter, found, members)
+        if not points:
+            continue
+        selection.points.extend(point for point, _ in points)
         selection.nodes[key] = Node(
             key=key,
             name=name,
             manufacturer=hardware.manufacturer if hardware else None,
             product=hardware.model if hardware else None,
             serial=hardware.serial_number if hardware else None,
-            datapoints=tuple(
-                Datapoint(
-                    point.key,
-                    entry_name(hass, entry),
-                    point.quantity.unit,
-                    point.role,
-                )
-                for point, (entry, _) in zip(points, members, strict=True)
-            ),
+            datapoints=tuple(datapoint for _, datapoint in points),
+            type=NODE_TYPES.get(meter.data.get(CONF_TYPE, "")),
             meter_number=_meter_number(
                 hass, meter.data.get(CONF_METER_NUMBER), numbers
             ),
@@ -281,12 +355,67 @@ def resolve(
     return selection
 
 
-def _point(entry: er.RegistryEntry, node: str, role: str) -> Point:
-    quantity = quantity_of(entry)
-    assert quantity is not None
-    # Passt die Angabe nicht mehr, geht der Wert ohne Rolle hinaus; geraten wird nicht.
-    fits = role in fitting_roles(entry)
-    return Point(entry.entity_id, node, entry.id, quantity, role if fits else None)
+def _points(
+    hass: HomeAssistant,
+    node: str,
+    meter: ConfigSubentry,
+    found: Mapping[str, er.RegistryEntry | None],
+    members: Iterable[tuple[er.RegistryEntry, str]],
+) -> list[tuple[Point, Datapoint]]:
+    """Datenpunkte eines Knotens mit den Sensoren, aus denen sie kommen."""
+    if meter.data.get(CONF_TYPE) in NODE_TYPES:
+        return _contract_points(node, meter, found)
+    points = []
+    for entry, name in members:
+        quantity = quantity_of(entry)
+        assert quantity is not None
+        # Passt die Angabe nicht mehr, geht der Wert ohne Rolle hinaus; geraten wird
+        # nicht.
+        role = name if name in fitting_roles(entry) else None
+        points.append(
+            (
+                Point(((entry.entity_id, 1),), node, entry.id, quantity, role),
+                Datapoint(entry.id, entry_name(hass, entry), quantity.unit, role),
+            )
+        )
+    return points
+
+
+def _contract_points(
+    node: str, meter: ConfigSubentry, found: Mapping[str, er.RegistryEntry | None]
+) -> list[tuple[Point, Datapoint]]:
+    """Datenpunkte unter den Schlüsseln, die die Cloud vereinbart hat.
+
+    Der Schlüssel sagt schon, was der Wert bedeutet. Passt ein Sensor nicht mehr dazu,
+    entfällt der Datenpunkt ganz, auch wenn nur einer von zweien fehlt.
+    """
+    positive: Mapping[str, str] = meter.data.get(CONF_POSITIVE, {})
+    sensors: dict[str, list[tuple[str, int]]] = {}
+    broken: set[str] = set()
+    for name, entry in found.items():
+        key, sign = CONTRACT_FIELDS[name]
+        if sign is None and (meaning := positive.get(name)) in DIRECTIONS[name]:
+            sign = 1 if meaning == DIRECTIONS[name][0] else -1
+        if entry is None or sign is None or name not in fitting_roles(entry):
+            broken.add(key)
+        else:
+            sensors.setdefault(key, []).append((entry.entity_id, sign))
+    points = []
+    for key, agreed in CONTRACT.items():
+        if key not in sensors or key in broken:
+            continue
+        datapoint = agreed
+        if meter.data[CONF_TYPE] == "storage":
+            # Ein Speicher ist selbst die Batterie und hat keine Kanäle.
+            datapoint = replace(agreed, channel=None)
+        quantity = next(q for q in QUANTITIES.values() if q.unit == datapoint.unit)
+        points.append(
+            (
+                Point(tuple(sensors[key]), node, key, quantity, datapoint.role),
+                datapoint,
+            )
+        )
+    return points
 
 
 @callback
@@ -296,14 +425,20 @@ def read(hass: HomeAssistant, point: Point) -> float | None:
     Umgerechnet wird aus der Einheit, die der Zustand gerade trägt: Der Nutzer
     kann sie in Home Assistant jederzeit umstellen.
     """
-    if (state := hass.states.get(point.entity_id)) is None:
+    unit = point.quantity.unit
+    total = 0.0
+    for entity_id, sign in point.sensors:
+        if (state := hass.states.get(entity_id)) is None:
+            return None
+        try:
+            total += sign * point.quantity.converter.convert(
+                float(state.state),
+                state.attributes.get(ATTR_UNIT_OF_MEASUREMENT),
+                # Ein Anteil hat in Home Assistant keine Einheit.
+                None if unit == "ratio" else unit,
+            )
+        except ValueError, HomeAssistantError:
+            return None
+    if not math.isfinite(total) or (unit == "ratio" and not 0 <= total <= 1):
         return None
-    try:
-        value = point.quantity.converter.convert(
-            float(state.state),
-            state.attributes.get(ATTR_UNIT_OF_MEASUREMENT),
-            point.quantity.unit,
-        )
-    except ValueError, HomeAssistantError:
-        return None
-    return round(value, 3) if math.isfinite(value) else None
+    return round(total, 3)

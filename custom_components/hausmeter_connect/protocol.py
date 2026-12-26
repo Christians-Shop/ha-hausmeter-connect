@@ -59,6 +59,64 @@ class Datapoint:
     name: str
     unit: str
     role: str | None = None
+    channel: str | None = None
+
+
+# Wechselrichter und Speicher versteht die Cloud am Schlüssel des Datenpunkts, nicht an
+# der Rolle: Diese Schlüssel sind vereinbart. Leistung ist positiv in Bezugsrichtung,
+# erzeugter Strom also negativ, und eine Batterie lädt mit positiver Leistung.
+CONTRACT: Final[Mapping[str, Datapoint]] = {
+    point.key: point
+    for point in (
+        Datapoint("pv-power", "PV-Leistung (− Erzeugung)", "W", "power_total", "pv"),
+        Datapoint("pv-energy", "PV-Ertrag gesamt", "Wh", "energy_export_total", "pv"),
+        Datapoint("soc", "Ladezustand", "ratio", None, "battery"),
+        Datapoint(
+            "power", "Leistung (+ Laden, − Entladen)", "W", "power_total", "battery"
+        ),
+        Datapoint(
+            "energy-charged", "Geladen gesamt", "Wh", "energy_import_total", "battery"
+        ),
+        Datapoint(
+            "energy-discharged",
+            "Entladen gesamt",
+            "Wh",
+            "energy_export_total",
+            "battery",
+        ),
+        Datapoint(
+            "ac-power",
+            "Leistung Netzseite (+ Bezug, − Abgabe)",
+            "W",
+            "power_total",
+            "ac",
+        ),
+        Datapoint(
+            "ac-energy-import",
+            "Aus dem Hausnetz bezogen",
+            "Wh",
+            "energy_import_total",
+            "ac",
+        ),
+        Datapoint(
+            "ac-energy-export",
+            "Ins Hausnetz abgegeben",
+            "Wh",
+            "energy_export_total",
+            "ac",
+        ),
+    )
+}
+
+# Aus jedem Kanal wird in der Cloud ein eigener Zählervorschlag mit diesem Namen.
+CHANNELS: Final[Mapping[str, str]] = {
+    "pv": "PV-Eingang",
+    "battery": "Batterie",
+    "ac": "Netzseite",
+}
+
+INVERTER: Final = "homeassistant_inverter"
+STORAGE: Final = "homeassistant_battery"
 
 
 @dataclass(frozen=True, slots=True)
@@ -81,6 +139,8 @@ class Node:
     serial: str | None = None
     datapoints: tuple[Datapoint, ...] = ()
     meter_number: MeterNumber | None = None
+    # Nur bei Wechselrichter und Speicher; ein Zähler nennt keine Art.
+    type: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -172,6 +232,7 @@ def nodes(ts: int, found: Iterable[Node]) -> str:
             {
                 "key": node.key,
                 "name": _short(node.name),
+                "type": node.type,
                 "manufacturer": _short(node.manufacturer),
                 "product": _short(node.product),
                 "serial": _short(node.serial, MAX_SERIAL),
@@ -192,8 +253,10 @@ def datapoints(node: Node) -> str:
             {
                 "key": dp.key,
                 "name": _short(dp.name) or dp.key,
-                "u": UNIT_CODES[dp.unit],
+                "u": UNIT_CODES.get(dp.unit),
+                "unit": None if dp.unit in UNIT_CODES else dp.unit,
                 "role": dp.role,
+                "channel": dp.channel,
             }
         )
         for dp in node.datapoints
@@ -210,7 +273,14 @@ def datapoints(node: Node) -> str:
         )
     if len(entries) > MAX_DATAPOINTS:
         raise ValueError(f"{len(entries)} Werte, erlaubt sind {MAX_DATAPOINTS}")
-    return _dump({"datapoints": entries})
+    # Nur Kanäle, unter denen etwas steht: Ein leerer Batteriekanal hieße „Hybrid“.
+    used = {dp.channel for dp in node.datapoints}
+    channels = [
+        {"key": key, "name": name} for key, name in CHANNELS.items() if key in used
+    ]
+    return _dump(
+        {**({"channels": channels} if channels else {}), "datapoints": entries}
+    )
 
 
 def telemetry(sample: Sample) -> str:

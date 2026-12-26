@@ -44,7 +44,7 @@
       "step": {
         "user": {
           "title": "Add meter",
-          "description": "Select a device from Home Assistant. In the next step you choose which of its sensors HausMeter receives. Afterwards you allow the meter once more in HausMeter; only then are values sent.",
+          "description": "Select a device from Home Assistant. Next you choose the type and assign the entities. Values are only sent once you have also allowed the meter in HausMeter.",
           "data": {
             "device": "Device",
             "entity": "Or: sensor without a device"
@@ -54,9 +54,41 @@
             "entity": "Only for sensors that do not belong to a device, such as your own templates."
           }
         },
-        "sensors": {
-          "title": "{name}",
-          "description": "What does each sensor measure? Only what you choose here is sent.\n\nHome Assistant does not know whether a sensor measures electricity or heat, nor whether a meter reading is grid import or export. A wrong choice cannot be corrected for values already sent. “Send, not specified” shows the value in HausMeter but does not use it as a meter.\n\nOnly choose a meter reading for continuous values, not for values that reset to zero daily or monthly. HausMeter keeps export as a total only, not by tariff."
+        "type": {
+          "title": "Type in HausMeter",
+          "description": "What does “{name}” measure? You can choose what fits its sensors. Home Assistant does not distinguish electricity from heat.",
+          "data": {
+            "type": "Type"
+          }
+        },
+        "assign": {
+          "title": "Assign entities",
+          "description": "Assign the entities of “{name}” to the values in HausMeter. Whatever stays empty is not sent.\n\nA wrong assignment cannot be corrected for values already sent. For meter readings only use continuous values, none that reset to zero daily or monthly.",
+          "data": {
+            "energy_import_total": "Total import (meter reading)",
+            "energy_import_t1": "Import tariff 1 (peak, meter reading)",
+            "energy_import_t2": "Import tariff 2 (off-peak, meter reading)",
+            "energy_export_total": "Total export (meter reading)",
+            "power_total": "Total power",
+            "heat_energy": "Heat energy (meter reading)",
+            "heat_power": "Heat power"
+          },
+          "sections": {
+            "phases": {
+              "name": "Individual phases",
+              "data": {
+                "power_l1": "Power L1",
+                "power_l2": "Power L2",
+                "power_l3": "Power L3",
+                "voltage_l1": "Voltage L1",
+                "voltage_l2": "Voltage L2",
+                "voltage_l3": "Voltage L3",
+                "current_l1": "Current L1",
+                "current_l2": "Current L2",
+                "current_l3": "Current L3"
+              }
+            }
+          }
         }
       },
       "error": {
@@ -64,8 +96,8 @@
         "no_unique_id": "This sensor has no unique ID. Its history would break when renamed. Give it a “unique_id” in its configuration.",
         "no_sensors": "There is no enabled sensor for energy, power, voltage or current here.",
         "already_configured": "This meter already exists. You can edit it in the list.",
-        "nothing_selected": "Choose what at least one sensor measures.",
-        "too_many_sensors": "HausMeter accepts at most {limit} sensors per meter."
+        "nothing_selected": "Assign an entity to at least one value.",
+        "used_twice": "Each entity can only be assigned to one value."
       },
       "abort": {
         "too_many_meters": "HausMeter accepts at most {limit} meters.",
@@ -74,20 +106,10 @@
     }
   },
   "selector": {
-    "role": {
+    "meter_type": {
       "options": {
-        "skip": "Do not send",
-        "none": "Send, not specified",
-        "import": "Electricity: import (meter reading)",
-        "import_t1": "Electricity: import tariff 1 (peak)",
-        "import_t2": "Electricity: import tariff 2 (off-peak)",
-        "export": "Electricity: total export (meter reading)",
-        "total": "Electricity: total power",
-        "l1": "Phase L1",
-        "l2": "Phase L2",
-        "l3": "Phase L3",
-        "heat_energy": "Heat: energy (meter reading)",
-        "heat_power": "Heat: power"
+        "electricity": "Electricity meter",
+        "heat": "Heat meter"
       }
     }
   },

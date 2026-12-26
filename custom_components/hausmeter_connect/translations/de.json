@@ -44,7 +44,7 @@
       "step": {
         "user": {
           "title": "Zähler hinzufügen",
-          "description": "Wähle ein Gerät aus Home Assistant. Im nächsten Schritt sagst du, welche seiner Sensoren HausMeter bekommt. Danach lässt du den Zähler in HausMeter noch einmal zu, erst dann werden Werte gesendet.",
+          "description": "Wähle ein Gerät aus Home Assistant. Danach wählst du den Typ und ordnest die Entitäten zu. Gesendet wird erst, wenn du den Zähler auch in HausMeter zugelassen hast.",
           "data": {
             "device": "Gerät",
             "entity": "Oder: Sensor ohne Gerät"
@@ -54,9 +54,41 @@
             "entity": "Nur für Sensoren, die zu keinem Gerät gehören, etwa selbst angelegte Vorlagen."
           }
         },
-        "sensors": {
-          "title": "{name}",
-          "description": "Was misst jeder Sensor? Gesendet wird nur, was du hier wählst.\n\nHome Assistant weiß nicht, ob ein Sensor Strom oder Wärme misst und ob ein Zählerstand Bezug oder Einspeisung ist. Eine falsche Angabe lässt sich für schon gesendete Werte nicht mehr berichtigen. „Senden, ohne Angabe“ zeigt den Wert in HausMeter, führt ihn aber nicht als Zähler.\n\nEinen Zählerstand gibst du nur bei fortlaufenden Werten an, nicht bei Werten, die täglich oder monatlich auf null springen. Einspeisung führt HausMeter nur als Gesamtwert, nicht nach Tarif."
+        "type": {
+          "title": "Typ in HausMeter",
+          "description": "Was misst „{name}“? Zur Wahl steht, was zu seinen Sensoren passt. Home Assistant unterscheidet Strom und Wärme nicht.",
+          "data": {
+            "type": "Typ"
+          }
+        },
+        "assign": {
+          "title": "Entitäten zuordnen",
+          "description": "Ordne den Werten in HausMeter die Entitäten von „{name}“ zu. Was leer bleibt, wird nicht gesendet.\n\nEine falsche Zuordnung lässt sich für schon gesendete Werte nicht mehr berichtigen. Nimm für Zählerstände nur fortlaufende Werte, keine, die täglich oder monatlich auf null springen.",
+          "data": {
+            "energy_import_total": "Bezug gesamt (Zählerstand)",
+            "energy_import_t1": "Bezug Tarif 1 (HT, Zählerstand)",
+            "energy_import_t2": "Bezug Tarif 2 (NT, Zählerstand)",
+            "energy_export_total": "Einspeisung gesamt (Zählerstand)",
+            "power_total": "Leistung gesamt",
+            "heat_energy": "Wärmemenge (Zählerstand)",
+            "heat_power": "Wärmeleistung"
+          },
+          "sections": {
+            "phases": {
+              "name": "Einzelne Phasen",
+              "data": {
+                "power_l1": "Leistung L1",
+                "power_l2": "Leistung L2",
+                "power_l3": "Leistung L3",
+                "voltage_l1": "Spannung L1",
+                "voltage_l2": "Spannung L2",
+                "voltage_l3": "Spannung L3",
+                "current_l1": "Strom L1",
+                "current_l2": "Strom L2",
+                "current_l3": "Strom L3"
+              }
+            }
+          }
         }
       },
       "error": {
@@ -64,8 +96,8 @@
         "no_unique_id": "Dieser Sensor hat keine eindeutige Kennung. Sein Verlauf bräche beim Umbenennen ab. Gib ihm in seiner Konfiguration eine „unique_id“.",
         "no_sensors": "Hier gibt es keinen aktiven Sensor für Energie, Leistung, Spannung oder Strom.",
         "already_configured": "Diesen Zähler gibt es schon. Du kannst ihn in der Liste bearbeiten.",
-        "nothing_selected": "Wähle für mindestens einen Sensor, was er misst.",
-        "too_many_sensors": "HausMeter nimmt höchstens {limit} Sensoren je Zähler an."
+        "nothing_selected": "Ordne mindestens einem Wert eine Entität zu.",
+        "used_twice": "Jede Entität lässt sich nur einem Wert zuordnen."
       },
       "abort": {
         "too_many_meters": "HausMeter nimmt höchstens {limit} Zähler an.",
@@ -74,20 +106,10 @@
     }
   },
   "selector": {
-    "role": {
+    "meter_type": {
       "options": {
-        "skip": "Nicht senden",
-        "none": "Senden, ohne Angabe",
-        "import": "Strom: Bezug (Zählerstand)",
-        "import_t1": "Strom: Bezug Tarif 1 (HT)",
-        "import_t2": "Strom: Bezug Tarif 2 (NT)",
-        "export": "Strom: Einspeisung gesamt (Zählerstand)",
-        "total": "Strom: Gesamtleistung",
-        "l1": "Phase L1",
-        "l2": "Phase L2",
-        "l3": "Phase L3",
-        "heat_energy": "Wärme: Wärmemenge (Zählerstand)",
-        "heat_power": "Wärme: Wärmeleistung"
+        "electricity": "Stromzähler",
+        "heat": "Wärmezähler"
       }
     }
   },

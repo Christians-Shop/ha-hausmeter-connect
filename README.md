@@ -97,12 +97,12 @@ kannst du ihn jederzeit in der Liste.
 
 1. **Gerät wählen**, oder einen einzelnen Sensor, der zu keinem Gerät gehört.
    Kanäle, die Home Assistant als eigenes Gerät führt, wählst du einzeln.
-2. **Angeben, was jeder Sensor misst.** Gesendet wird nur, was du hier wählst, auch
-   später hinzukommende Sensoren bleiben zuerst draußen. Home Assistant weiß nicht,
-   ob ein Sensor Strom oder Wärme misst und ob ein Zählerstand Bezug oder
-   Einspeisung ist, und HausMeter Connect rät nicht. Nur bei HausMeter-Leseköpfen
-   steht es fest, dort siehst du nur die passenden Angaben. Mit **Senden, ohne Angabe**
-   kommt der Wert an, lässt sich in HausMeter aber nicht als Zähler führen.
+2. **Typ in HausMeter wählen:** Stromzähler oder Wärmezähler. Home Assistant
+   unterscheidet Strom und Wärme nicht.
+3. **Entitäten zuordnen:** Für jeden Wert in HausMeter wählst du die passende
+   Entität. Was leer bleibt, wird nicht gesendet, auch später hinzukommende Sensoren
+   nicht. HausMeter Connect rät nicht; nur bei HausMeter-Leseköpfen steht die
+   Zuordnung fest und ist schon eingetragen.
 
 > [!IMPORTANT]
 > Gib einen **Zählerstand** nur bei fortlaufenden Werten an, nicht
@@ -180,7 +180,8 @@ Nach dem Zulassen kann es zwei Minuten dauern.
 <details>
 <summary><b>Der Wert kommt an, ist aber kein Zähler</b></summary>
 
-Dem Sensor fehlt die Angabe, was er misst. Bearbeite den Zähler und hole sie nach.
+Ein Wert ist nicht oder falsch zugeordnet. Bearbeite den Zähler und prüfe die
+Zuordnung.
 Fehlt der Sensor in dieser Liste, hat er keine passende Zustandsklasse, siehe
 [Unterstützte Sensoren](#unterstützte-sensoren).
 

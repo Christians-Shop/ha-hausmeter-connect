@@ -24,6 +24,7 @@ from custom_components.hausmeter_connect.const import (
     CONF_PORT,
     CONF_SENSORS,
     CONF_SITE_NAME,
+    CONF_TYPE,
     CONF_USERNAME,
     DOMAIN,
     SUBENTRY_METER,
@@ -99,13 +100,17 @@ class House:
     def meter_data(
         self, title: str, device: str | None, sensors: dict[str, str]
     ) -> ConfigSubentryData:
-        """Ein gewählter Zähler, Sensoren mit ihrer Entitäts-ID."""
-        chosen = {self.ids[entity_id]: role for entity_id, role in sensors.items()}
+        """Ein gewählter Stromzähler, Rolle → Entitäts-ID."""
+        chosen = {role: self.ids[entity_id] for role, entity_id in sensors.items()}
         return ConfigSubentryData(
-            data={CONF_DEVICE: device, CONF_SENSORS: chosen},
+            data={
+                CONF_DEVICE: device,
+                CONF_TYPE: "electricity",
+                CONF_SENSORS: chosen,
+            },
             subentry_type=SUBENTRY_METER,
             title=title,
-            unique_id=device or next(iter(chosen)),
+            unique_id=device or next(iter(chosen.values())),
         )
 
     @property
@@ -115,10 +120,15 @@ class House:
             self.meter_data(
                 "Stromzähler",
                 self.meter,
-                {"sensor.bezug": "import", "sensor.leistung": "total"},
+                {
+                    "energy_import_total": "sensor.bezug",
+                    "power_total": "sensor.leistung",
+                },
             ),
-            self.meter_data("Wallbox", self.wallbox, {"sensor.ladeleistung": "none"}),
-            self.meter_data("Lose", None, {"sensor.lose": "none"}),
+            self.meter_data(
+                "Wallbox", self.wallbox, {"power_total": "sensor.ladeleistung"}
+            ),
+            self.meter_data("Lose", None, {"energy_import_total": "sensor.lose"}),
         ]
 
 

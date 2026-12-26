@@ -21,12 +21,13 @@ CONF_PASSWORD: Final = "password"
 CONF_BASE_TOPIC: Final = "base_topic"
 CONF_SITE_NAME: Final = "site_name"
 
-# Ein Untereintrag je Zähler. Gerät als Geräte-ID, Sensoren als Registry-ID → Angabe;
-# beide überstehen eine Umbenennung.
+# Ein Untereintrag je Zähler. Gerät als Geräte-ID, Sensoren als Rolle → Registry-ID;
+# beide Kennungen überstehen eine Umbenennung.
 SUBENTRY_METER: Final = "meter"
 CONF_DEVICE: Final = "device"
 CONF_ENTITY: Final = "entity"
 CONF_SENSORS: Final = "sensors"
+CONF_TYPE: Final = "type"
 
 SEND_INTERVAL: Final = timedelta(seconds=60)
 

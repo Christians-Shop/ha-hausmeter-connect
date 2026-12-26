@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 import logging
 from typing import Any
 
@@ -19,6 +19,7 @@ from homeassistant.config_entries import (
     SubentryFlowResult,
 )
 from homeassistant.core import callback
+from homeassistant.data_entry_flow import section
 from homeassistant.helpers import (
     device_registry as dr,
     entity_registry as er,
@@ -49,26 +50,27 @@ from .const import (
     CONF_PORT,
     CONF_SENSORS,
     CONF_SITE_NAME,
+    CONF_TYPE,
     CONF_USERNAME,
     DOMAIN,
     NAME,
     SUBENTRY_METER,
 )
 from .pairing import Credentials, PairingClient, PairingError, PairingRequest
-from .protocol import MAX_DATAPOINTS, MAX_NODES, serial_number
+from .protocol import MAX_NODES, serial_number
 from .selection import (
+    METER_TYPES,
+    PHASES,
     QUANTITIES,
-    ROLE_NONE,
     entry_name,
-    quantity_of,
-    role_choices,
+    fitting_roles,
+    reported_role,
     usable_entries,
 )
 
 _LOGGER = logging.getLogger(__name__)
 
-# Vorgabe im Dialog: Was niemand wählt, verlässt das Haus nicht.
-CHOICE_SKIP = "skip"
+SECTION_PHASES = "phases"
 
 
 class HausMeterConfigFlow(ConfigFlow, domain=DOMAIN):
@@ -223,12 +225,14 @@ class HausMeterConfigFlow(ConfigFlow, domain=DOMAIN):
 
 
 class MeterSubentryFlow(ConfigSubentryFlow):
-    """Ein Zähler: erst das Gerät, dann was seine Sensoren messen."""
+    """Ein Zähler: Gerät wählen, Typ wählen, Entitäten zuordnen."""
 
     def __init__(self) -> None:
         """Beginne ohne Auswahl."""
         self._device_id: str | None = None
         self._sensors: list[er.RegistryEntry] = []
+        self._type = ""
+        # Bisherige Zuordnung, Rolle → Registry-ID.
         self._old: Mapping[str, str] = {}
 
     async def async_step_user(
@@ -244,7 +248,7 @@ class MeterSubentryFlow(ConfigSubentryFlow):
         if user_input is not None:
             errors = self._pick(user_input)
             if not errors:
-                return await self.async_step_sensors()
+                return await self.async_step_type()
         classes = [str(device_class) for device_class in QUANTITIES]
         schema = vol.Schema(
             {
@@ -264,6 +268,7 @@ class MeterSubentryFlow(ConfigSubentryFlow):
             step_id="user",
             data_schema=self.add_suggested_values_to_schema(schema, user_input),
             errors=errors,
+            last_step=False,
         )
 
     @callback
@@ -280,7 +285,7 @@ class MeterSubentryFlow(ConfigSubentryFlow):
                 # Ohne eindeutige Kennung bräche der Verlauf beim Umbenennen.
                 return {field: "no_unique_id"}
             self._device_id = found.device_id
-            self._sensors = [found] if quantity_of(found) is not None else []
+            self._sensors = [found] if fitting_roles(found) else []
         if self._device_id is not None:
             self._sensors = usable_entries(self.hass, self._device_id)
         if not self._sensors:
@@ -296,93 +301,162 @@ class MeterSubentryFlow(ConfigSubentryFlow):
         """Woran der Verlauf in HausMeter hängt."""
         return self._device_id or self._sensors[0].id
 
-    async def async_step_reconfigure(
-        self, user_input: dict[str, Any] | None = None
-    ) -> SubentryFlowResult:
-        """Einen Zähler bearbeiten."""
-        data = self._get_reconfigure_subentry().data
-        entities = er.async_get(self.hass)
-        self._device_id = data.get(CONF_DEVICE)
-        # Verschwundenes fällt hier heraus und ist nach dem Speichern bereinigt.
-        self._old = {
-            ident: choice
-            for ident, choice in data[CONF_SENSORS].items()
-            if entities.entities.get_entry(ident) is not None
-        }
-        if self._device_id is not None:
-            self._sensors = usable_entries(self.hass, self._device_id)
-        else:
-            self._sensors = [
-                entry
-                for ident in self._old
-                if (entry := entities.entities.get_entry(ident)) is not None
-                and quantity_of(entry) is not None
-            ]
-        if not self._sensors:
-            return self.async_abort(reason="no_sensors")
-        return await self.async_step_sensors()
-
-    async def async_step_sensors(
-        self, user_input: dict[str, Any] | None = None
-    ) -> SubentryFlowResult:
-        """Was misst jeder Sensor? Home Assistant weiß es nicht."""
-        names = [entry_name(self.hass, entry) for entry in self._sensors]
-        fields = {
-            name if names.count(name) == 1 else f"{name} ({entry.entity_id})": entry
-            for name, entry in zip(names, self._sensors, strict=True)
-        }
+    @property
+    def _title(self) -> str:
+        """Name des Geräts, sonst des Sensors."""
         device = (
             dr.async_get(self.hass).async_get(self._device_id)
             if self._device_id
             else None
         )
-        title = (device and (device.name_by_user or device.name)) or names[0]
-        errors: dict[str, str] = {}
+        name = device and (device.name_by_user or device.name)
+        return name or entry_name(self.hass, self._sensors[0])
+
+    async def async_step_reconfigure(
+        self, user_input: dict[str, Any] | None = None
+    ) -> SubentryFlowResult:
+        """Einen Zähler bearbeiten."""
+        data = self._get_reconfigure_subentry().data
+        entities = er.async_get(self.hass).entities
+        self._device_id = data[CONF_DEVICE]
+        self._type = data[CONF_TYPE]
+        # Verschwundenes fällt hier heraus und ist nach dem Speichern bereinigt.
+        found = {
+            role: entry
+            for role, ident in data[CONF_SENSORS].items()
+            if (entry := entities.get_entry(ident)) is not None
+        }
+        self._old = {role: entry.id for role, entry in found.items()}
+        self._sensors = (
+            usable_entries(self.hass, self._device_id)
+            if self._device_id is not None
+            else [entry for entry in found.values() if fitting_roles(entry)]
+        )
+        if not self._sensors:
+            return self.async_abort(reason="no_sensors")
+        return await self.async_step_type()
+
+    async def async_step_type(
+        self, user_input: dict[str, Any] | None = None
+    ) -> SubentryFlowResult:
+        """Was für ein Zähler ist das in HausMeter?"""
         if user_input is not None:
-            shown = {entry.id for entry in self._sensors}
-            sensors = {
-                # Gerade deaktivierte Sensoren stehen nicht im Formular.
-                **{key: val for key, val in self._old.items() if key not in shown},
-                **{
-                    fields[field].id: choice
-                    for field, choice in user_input.items()
-                    if choice != CHOICE_SKIP
-                },
+            self._type = user_input[CONF_TYPE]
+            return await self.async_step_assign()
+        # Zur Wahl steht nur, wozu das Gerät etwas beitragen kann.
+        types = [name for name in METER_TYPES if self._candidates(name)]
+        chosen = self._type if self._type in types else None
+        if chosen is None and len(types) == 1:
+            chosen = types[0]
+        return self.async_show_form(
+            step_id="type",
+            data_schema=self.add_suggested_values_to_schema(
+                vol.Schema(
+                    {
+                        vol.Required(CONF_TYPE): SelectSelector(
+                            SelectSelectorConfig(
+                                options=types,
+                                translation_key="meter_type",
+                                mode=SelectSelectorMode.LIST,
+                            )
+                        )
+                    }
+                ),
+                {CONF_TYPE: chosen} if chosen else None,
+            ),
+            description_placeholders={"name": self._title},
+            last_step=False,
+        )
+
+    @callback
+    def _candidates(self, meter_type: str) -> dict[str, list[er.RegistryEntry]]:
+        """Je Rolle des Typs die Sensoren, die dazu passen."""
+        fitting = {
+            role: [entry for entry in self._sensors if role in fitting_roles(entry)]
+            for role in METER_TYPES[meter_type]
+        }
+        return {role: entries for role, entries in fitting.items() if entries}
+
+    async def async_step_assign(
+        self, user_input: dict[str, Any] | None = None
+    ) -> SubentryFlowResult:
+        """Jedem Wert in HausMeter eine Entität zuordnen."""
+        candidates = self._candidates(self._type)
+        errors: dict[str, str] = {}
+        if user_input is None:
+            shown = {entry.id: entry.entity_id for entry in self._sensors}
+            values = {
+                role: shown[ident]
+                for role, ident in self._old.items()
+                if ident in shown
             }
+            if self.source != SOURCE_RECONFIGURE:
+                # Ein HausMeter-Lesekopf sagt selbst, was er misst.
+                values = {
+                    role: entry.entity_id
+                    for role, entries in candidates.items()
+                    for entry in entries
+                    if reported_role(entry) == role
+                }
+        else:
+            values = {**user_input, **user_input.get(SECTION_PHASES, {})}
+            values.pop(SECTION_PHASES, None)
+            ids = {entry.entity_id: entry.id for entry in self._sensors}
+            sensors = {role: ids[entity_id] for role, entity_id in values.items()}
             if not sensors:
                 errors["base"] = "nothing_selected"
-            elif len(sensors) > MAX_DATAPOINTS:
-                errors["base"] = "too_many_sensors"
+            elif len(set(sensors.values())) < len(sensors):
+                errors["base"] = "used_twice"
             else:
-                data = {CONF_DEVICE: self._device_id, CONF_SENSORS: sensors}
-                if self.source == SOURCE_RECONFIGURE:
-                    return self.async_update_and_abort(
-                        self._get_entry(),
-                        self._get_reconfigure_subentry(),
-                        title=title,
-                        data=data,
+                return self._save(sensors)
+
+        def fields(roles: Iterable[str]) -> dict[Any, Any]:
+            return {
+                vol.Optional(
+                    role, description={"suggested_value": values.get(role)}
+                ): EntitySelector(
+                    EntitySelectorConfig(
+                        include_entities=[entry.entity_id for entry in candidates[role]]
                     )
-                return self.async_create_entry(
-                    title=title, data=data, unique_id=self._ident
                 )
-        schema: dict[Any, Any] = {}
-        for field, entry in fields.items():
-            choices = [CHOICE_SKIP, ROLE_NONE, *role_choices(entry)]
-            default = (user_input or {}).get(field) or self._old.get(entry.id)
-            schema[
-                vol.Required(
-                    field, default=default if default in choices else CHOICE_SKIP
-                )
-            ] = SelectSelector(
-                SelectSelectorConfig(
-                    options=choices,
-                    translation_key="role",
-                    mode=SelectSelectorMode.DROPDOWN,
-                )
+                for role in roles
+            }
+
+        schema = fields(role for role in candidates if role not in PHASES)
+        if phases := [role for role in candidates if role in PHASES]:
+            schema[vol.Required(SECTION_PHASES)] = section(
+                vol.Schema(fields(phases)),
+                {"collapsed": not any(role in values for role in phases)},
             )
         return self.async_show_form(
-            step_id="sensors",
+            step_id="assign",
             data_schema=vol.Schema(schema),
             errors=errors,
-            description_placeholders={"name": title, "limit": str(MAX_DATAPOINTS)},
+            description_placeholders={"name": self._title},
+            last_step=True,
+        )
+
+    @callback
+    def _save(self, sensors: dict[str, str]) -> SubentryFlowResult:
+        """Lege den Zähler an oder ändere ihn."""
+        entities = er.async_get(self.hass).entities
+        for role, ident in self._old.items():
+            # Ein gerade deaktivierter Sensor stand nicht im Formular.
+            entry = entities.get_entry(ident)
+            if entry and entry.disabled and role in METER_TYPES[self._type]:
+                sensors.setdefault(role, ident)
+        data = {
+            CONF_DEVICE: self._device_id,
+            CONF_TYPE: self._type,
+            CONF_SENSORS: sensors,
+        }
+        if self.source == SOURCE_RECONFIGURE:
+            return self.async_update_and_abort(
+                self._get_entry(),
+                self._get_reconfigure_subentry(),
+                title=self._title,
+                data=data,
+            )
+        return self.async_create_entry(
+            title=self._title, data=data, unique_id=self._ident
         )

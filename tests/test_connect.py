@@ -321,7 +321,9 @@ async def test_child_device(
         name="Kanal 2",
     )
     er.async_get(hass).async_update_entity("sensor.ladeleistung", device_id=child.id)
-    meter = house.meter_data("Kanal 2", child.id, {"sensor.ladeleistung": "total"})
+    meter = house.meter_data(
+        "Kanal 2", child.id, {"power_total": "sensor.ladeleistung"}
+    )
     (node,) = resolve(hass, [ConfigSubentry(**meter)]).nodes.values()  # type: ignore[arg-type]
     assert (node.key, node.name) == (f"ha.{child.id}", "Kanal 2")
     assert (node.manufacturer, node.product) == ("Muster", "Z1")

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import json
+from pathlib import Path
 from typing import Any
 from unittest.mock import patch
 
@@ -12,17 +14,24 @@ from homeassistant.helpers import device_registry as dr, entity_registry as er
 import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
+from custom_components.hausmeter_connect import selection
 from custom_components.hausmeter_connect.const import (
     CONF_BASE_TOPIC,
     CONF_DEVICE,
     CONF_ENTITY,
     CONF_PASSWORD,
     CONF_SENSORS,
+    CONF_TYPE,
     DOMAIN,
     SUBENTRY_METER,
 )
 from custom_components.hausmeter_connect.protocol import COUNTER_ROLES, serial_number
-from custom_components.hausmeter_connect.selection import resolve, role_choices
+from custom_components.hausmeter_connect.selection import (
+    METER_TYPES,
+    PHASES,
+    fitting_roles,
+    resolve,
+)
 
 from .cloud import BASE, PASSWORD, POLL_TOKEN, FakePairing
 from .conftest import MODULE, SERIAL, House
@@ -211,11 +220,32 @@ async def _add(
     return await flows.async_configure(result["flow_id"], picked)
 
 
-def _fields(result: Result) -> dict[str, tuple[str, list[str]]]:
-    """Felder des Formulars mit Vorgabe und Auswahl."""
+async def _type(hass: HomeAssistant, result: Result, meter_type: str) -> Result:
+    assert result["step_id"] == "type"
+    result = await hass.config_entries.subentries.async_configure(
+        result["flow_id"], {CONF_TYPE: meter_type}
+    )
+    assert result["step_id"] == "assign"
+    return result
+
+
+def _types(result: Result) -> tuple[str | None, list[str]]:
+    """Vorgeschlagener Typ und die Auswahl."""
+    ((key, selector),) = result["data_schema"].schema.items()
+    return (key.description or {}).get("suggested_value"), selector.config["options"]
+
+
+def _fields(result: Result) -> dict[str, tuple[str | None, list[str]]]:
+    """Werte mit vorgeschlagener Entität und Auswahl, die Phasen eingeschlossen."""
+    schema = dict(result["data_schema"].schema)
+    if (phases := schema.pop("phases", None)) is not None:
+        schema |= phases.schema.schema
     return {
-        str(key): (key.default(), selector.config["options"])
-        for key, selector in result["data_schema"].schema.items()
+        str(key): (
+            key.description["suggested_value"],
+            selector.config["include_entities"],
+        )
+        for key, selector in schema.items()
     }
 
 
@@ -231,70 +261,73 @@ def empty(hass: HomeAssistant, entry: MockConfigEntry) -> MockConfigEntry:
 async def test_add_and_edit_meter(
     hass: HomeAssistant, empty: MockConfigEntry, house: House
 ) -> None:
-    """Je Zähler nur seine Sensoren; gesendet wird nur Gewähltes."""
+    """Gerät, Typ, Zuordnung; gesendet wird nur Zugeordnetes."""
     configure = hass.config_entries.subentries.async_configure
     result = await _add(hass, empty, {CONF_DEVICE: house.meter})
-    assert result["step_id"] == "sensors"
-    assert result["description_placeholders"]["name"] == "Stromzähler"
+    # Ob Strom oder Wärme, weiß Home Assistant nicht: Es gibt keinen Vorschlag.
+    assert _types(result) == (None, ["electricity", "heat"])
+    result = await _type(hass, result, "electricity")
+    assert result["description_placeholders"] == {"name": "Stromzähler"}
     fields = _fields(result)
-    assert list(fields) == ["Bezug", "Leistung"]
-    assert {default for default, _ in fields.values()} == {"skip"}
-    assert "heat_energy" in fields["Bezug"][1]
+    assert fields["energy_import_total"] == (None, ["sensor.bezug"])
+    assert fields["power_l1"] == (None, ["sensor.leistung"])
+    # Ohne passenden Sensor kein Feld.
+    assert not {"voltage_l1", "heat_energy"} & fields.keys()
 
-    result = await configure(result["flow_id"], {"Bezug": "skip", "Leistung": "skip"})
+    result = await configure(result["flow_id"], {"phases": {}})
     assert result["errors"] == {"base": "nothing_selected"}
-    with patch(f"{MODULE}.config_flow.MAX_DATAPOINTS", 0):
-        result = await configure(
-            result["flow_id"], {"Bezug": "import", "Leistung": "skip"}
-        )
-    assert result["errors"] == {"base": "too_many_sensors"}
+    result = await configure(
+        result["flow_id"],
+        {"power_total": "sensor.leistung", "phases": {"power_l1": "sensor.leistung"}},
+    )
+    assert result["errors"] == {"base": "used_twice"}
     # Nach einem Fehler steht die Eingabe noch da.
-    assert _fields(result)["Bezug"][0] == "import"
-    result = await configure(result["flow_id"], {"Bezug": "import", "Leistung": "skip"})
+    assert _fields(result)["power_l1"][0] == "sensor.leistung"
+    result = await configure(
+        result["flow_id"], {"energy_import_total": "sensor.bezug", "phases": {}}
+    )
     assert result["type"] is FlowResultType.CREATE_ENTRY
     (meter,) = empty.subentries.values()
     assert (meter.title, meter.unique_id) == ("Stromzähler", house.meter)
     bezug, leistung = house.ids["sensor.bezug"], house.ids["sensor.leistung"]
-    assert meter.data == {CONF_DEVICE: house.meter, CONF_SENSORS: {bezug: "import"}}
+    assert meter.data == {
+        CONF_DEVICE: house.meter,
+        CONF_TYPE: "electricity",
+        CONF_SENSORS: {"energy_import_total": bezug},
+    }
 
-    # Ein inzwischen deaktivierter Sensor behält beim Bearbeiten seine Angabe.
+    result = await empty.start_subentry_reconfigure_flow(hass, meter.subentry_id)
+    assert _types(result)[0] == "electricity"
+    result = await _type(hass, result, "electricity")
+    assert _fields(result)["energy_import_total"][0] == "sensor.bezug"
+
+    # Ein inzwischen deaktivierter Sensor behält beim Bearbeiten seine Zuordnung.
     er.async_get(hass).async_update_entity(
         "sensor.bezug", disabled_by=er.RegistryEntryDisabler.USER
     )
     result = await empty.start_subentry_reconfigure_flow(hass, meter.subentry_id)
-    assert _fields(result)["Leistung"][0] == "skip"
-    result = await configure(result["flow_id"], {"Leistung": "total"})
+    result = await _type(hass, result, "electricity")
+    result = await configure(
+        result["flow_id"], {"power_total": "sensor.leistung", "phases": {}}
+    )
     assert result["reason"] == "reconfigure_successful"
     (meter,) = empty.subentries.values()
-    assert meter.data[CONF_SENSORS] == {bezug: "import", leistung: "total"}
+    assert meter.data[CONF_SENSORS] == {
+        "power_total": leistung,
+        "energy_import_total": bezug,
+    }
 
 
-async def test_heat_meter(hass: HomeAssistant, empty: MockConfigEntry) -> None:
-    """Ein Wärmezähler bekommt Wärme-Rollen; gleiche Namen bleiben unterscheidbar."""
-    source = MockConfigEntry(domain="wmz")
-    source.add_to_hass(hass)
-    device = dr.async_get(hass).async_get_or_create(
-        config_entry_id=source.entry_id, identifiers={("wmz", "eg")}, name="WMZ EG"
-    )
-    for kind, state_class in (("energy", "total_increasing"), ("power", "measurement")):
-        er.async_get(hass).async_get_or_create(
-            "sensor",
-            "wmz",
-            kind,
-            suggested_object_id=kind,
-            device_id=device.id,
-            config_entry=source,
-            original_name="Wärme",
-            original_device_class=kind,
-            capabilities={"state_class": state_class},
-        )
-    result = await _add(hass, empty, {CONF_DEVICE: device.id})
+async def test_heat_meter(
+    hass: HomeAssistant, empty: MockConfigEntry, house: House
+) -> None:
+    """Ein Wärmezähler bekommt Wärme-Rollen."""
+    result = await _add(hass, empty, {CONF_DEVICE: house.meter})
+    result = await _type(hass, result, "heat")
+    assert list(_fields(result)) == ["heat_energy", "heat_power"]
     result = await hass.config_entries.subentries.async_configure(
         result["flow_id"],
-        {
-            "Wärme (sensor.energy)": "heat_energy",
-            "Wärme (sensor.power)": "heat_power",
-        },
+        {"heat_energy": "sensor.bezug", "heat_power": "sensor.leistung"},
     )
     assert result["type"] is FlowResultType.CREATE_ENTRY
     points = resolve(hass, empty.subentries.values()).points
@@ -307,7 +340,7 @@ async def test_heat_meter(hass: HomeAssistant, empty: MockConfigEntry) -> None:
 
 
 async def test_reading_head(hass: HomeAssistant, empty: MockConfigEntry) -> None:
-    """Ein HausMeter-Lesekopf sagt selbst, was er misst; anderes steht nicht da."""
+    """Ein HausMeter-Lesekopf sagt selbst, was er misst: Alles ist vorgeschlagen."""
     source = MockConfigEntry(domain="hausmeter")
     source.add_to_hass(hass)
     device = dr.async_get(hass).async_get_or_create(
@@ -316,8 +349,7 @@ async def test_reading_head(hass: HomeAssistant, empty: MockConfigEntry) -> None
     for key, kind, state_class in (
         ("energy_export_total", "energy", "total_increasing"),
         ("energy_export_t1", "energy", "total_increasing"),
-        ("heat_energy", "energy", "total_increasing"),
-        ("heat_power", "power", "measurement"),
+        ("power_total", "power", "measurement"),
     ):
         er.async_get(hass).async_get_or_create(
             "sensor",
@@ -326,16 +358,19 @@ async def test_reading_head(hass: HomeAssistant, empty: MockConfigEntry) -> None
             suggested_object_id=key,
             device_id=device.id,
             config_entry=source,
-            original_name=key,
             original_device_class=kind,
             translation_key=key,
             capabilities={"state_class": state_class},
         )
     result = await _add(hass, empty, {CONF_DEVICE: device.id})
-    assert {name: options for name, (_, options) in _fields(result).items()} == {
-        "energy_export_total": ["skip", "none", "export"],
-        "heat_energy": ["skip", "none", "heat_energy"],
-        "heat_power": ["skip", "none", "heat_power"],
+    assert _types(result) == ("electricity", ["electricity"])
+    # Einspeisung nach Tarif kennt HausMeter nicht, sie steht nirgends zur Wahl.
+    assert _fields(await _type(hass, result, "electricity")) == {
+        "energy_export_total": (
+            "sensor.energy_export_total",
+            ["sensor.energy_export_total"],
+        ),
+        "power_total": ("sensor.power_total", ["sensor.power_total"]),
     }
 
 
@@ -344,18 +379,20 @@ async def test_sensor_without_device(
 ) -> None:
     """Ein loser Sensor ist sein eigener Zähler, einer mit Gerät öffnet das Gerät."""
     result = await _add(hass, empty, {CONF_ENTITY: "sensor.bezug"})
-    assert list(_fields(result)) == ["Bezug", "Leistung"]
+    assert result["description_placeholders"] == {"name": "Stromzähler"}
     result = await _add(hass, empty, {CONF_ENTITY: "sensor.lose"})
+    result = await _type(hass, result, "electricity")
     result = await hass.config_entries.subentries.async_configure(
-        result["flow_id"], {"Lose": "none"}
+        result["flow_id"], {"energy_export_total": "sensor.lose"}
     )
     assert result["type"] is FlowResultType.CREATE_ENTRY
     (meter,) = empty.subentries.values()
     lose = house.ids["sensor.lose"]
     assert (meter.title, meter.unique_id) == ("Lose", lose)
-    assert meter.data == {CONF_DEVICE: None, CONF_SENSORS: {lose: "none"}}
+    assert meter.data[CONF_SENSORS] == {"energy_export_total": lose}
     result = await empty.start_subentry_reconfigure_flow(hass, meter.subentry_id)
-    assert _fields(result)["Lose"][0] == "none"
+    result = await _type(hass, result, "electricity")
+    assert _fields(result)["energy_export_total"][0] == "sensor.lose"
 
     er.async_get(hass).async_remove("sensor.lose")
     result = await empty.start_subentry_reconfigure_flow(hass, meter.subentry_id)
@@ -371,7 +408,21 @@ async def test_role_needs_a_matching_sensor(hass: HomeAssistant) -> None:
         original_device_class="energy",
         capabilities={"state_class": "measurement"},
     )
-    assert role_choices(sensor) == []
+    assert fitting_roles(sensor) == ()
+
+
+@pytest.mark.parametrize("language", ["de", "en"])
+def test_every_type_and_value_has_a_name(language: str) -> None:
+    """Ein neuer Typ ohne Text fiele sonst erst im Dialog auf."""
+    path = Path(selection.__file__).parent / "translations" / f"{language}.json"
+    texts = json.loads(path.read_text(encoding="utf-8"))
+    assert texts["selector"]["meter_type"]["options"].keys() == METER_TYPES.keys()
+    assign = texts["config_subentries"]["meter"]["step"]["assign"]
+    phases = assign["sections"]["phases"]["data"]
+    assert phases.keys() == set(PHASES)
+    assert assign["data"].keys() | phases.keys() == {
+        role for roles in METER_TYPES.values() for role in roles
+    }
 
 
 async def test_add_refuses(

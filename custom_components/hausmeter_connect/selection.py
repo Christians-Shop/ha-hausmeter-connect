@@ -33,8 +33,25 @@ from .protocol import Datapoint, Node, node_key
 # Lesekopf selbst meldet: Dort steht fest, was ein Sensor misst.
 READER_PLATFORM: Final = "hausmeter"
 
-# Senden, aber ohne Rolle.
-ROLE_NONE: Final = "none"
+PHASES: Final = tuple(
+    f"{kind}_l{phase}"
+    for kind in ("power", "voltage", "current")
+    for phase in (1, 2, 3)
+)
+
+# Zählertypen im Dialog mit ihren Rollen in HausMeter. Ein neuer Typ ist hier eine Zeile
+# und braucht Texte in den Übersetzungen.
+METER_TYPES: Final[Mapping[str, tuple[str, ...]]] = {
+    "electricity": (
+        "energy_import_total",
+        "energy_import_t1",
+        "energy_import_t2",
+        "energy_export_total",
+        "power_total",
+        *PHASES,
+    ),
+    "heat": ("heat_energy", "heat_power"),
+}
 
 _TOTAL = (SensorStateClass.TOTAL, SensorStateClass.TOTAL_INCREASING)
 _NOW = (SensorStateClass.MEASUREMENT,)
@@ -47,47 +64,40 @@ class Quantity:
     unit: str
     converter: type[BaseUnitConverter]
     state_classes: tuple[SensorStateClass, ...]
-    # Wahl im Dialog → Rolle in HausMeter
-    roles: Mapping[str, str]
+    roles: tuple[str, ...]
 
 
+# Strom und Wärme haben in Home Assistant dieselbe Geräteklasse; das sagt der Mensch.
 QUANTITIES: Final[Mapping[str, Quantity]] = {
     SensorDeviceClass.ENERGY: Quantity(
         "Wh",
         EnergyConverter,
         _TOTAL,
-        {
-            "import": "energy_import_total",
-            "import_t1": "energy_import_t1",
-            "import_t2": "energy_import_t2",
-            "export": "energy_export_total",
-            # Home Assistant trennt Strom und Wärme nicht; das sagt der Mensch.
-            "heat_energy": "heat_energy",
-        },
+        (
+            "energy_import_total",
+            "energy_import_t1",
+            "energy_import_t2",
+            "energy_export_total",
+            "heat_energy",
+        ),
     ),
     SensorDeviceClass.POWER: Quantity(
         "W",
         PowerConverter,
         _NOW,
-        {
-            "total": "power_total",
-            "l1": "power_l1",
-            "l2": "power_l2",
-            "l3": "power_l3",
-            "heat_power": "heat_power",
-        },
+        ("power_total", "power_l1", "power_l2", "power_l3", "heat_power"),
     ),
     SensorDeviceClass.VOLTAGE: Quantity(
         "V",
         ElectricPotentialConverter,
         _NOW,
-        {"l1": "voltage_l1", "l2": "voltage_l2", "l3": "voltage_l3"},
+        ("voltage_l1", "voltage_l2", "voltage_l3"),
     ),
     SensorDeviceClass.CURRENT: Quantity(
         "A",
         ElectricCurrentConverter,
         _NOW,
-        {"l1": "current_l1", "l2": "current_l2", "l3": "current_l3"},
+        ("current_l1", "current_l2", "current_l3"),
     ),
 }
 
@@ -117,34 +127,30 @@ def quantity_of(entry: er.RegistryEntry) -> Quantity | None:
     """Messgröße eines Sensors, oder None, wenn HausMeter ihn nicht aufnimmt."""
     if entry.domain != SENSOR_DOMAIN or entry.disabled:
         return None
-    quantity = QUANTITIES.get(entry.device_class or entry.original_device_class or "")
-    if quantity is None or (known := _reported_role(entry)) is None:
-        return quantity
-    # Etwa Einspeisung nach Tarif: Dafür hat HausMeter keinen Platz.
-    return quantity if known in quantity.roles.values() else None
+    return QUANTITIES.get(entry.device_class or entry.original_device_class or "")
 
 
-def _reported_role(entry: er.RegistryEntry) -> str | None:
-    """Die Rolle, die ein HausMeter-Lesekopf zu seinem Sensor meldet."""
+def reported_role(entry: er.RegistryEntry) -> str | None:
+    """Die Rolle, die ein HausMeter-Lesekopf selbst zu seinem Sensor meldet."""
     return entry.translation_key if entry.platform == READER_PLATFORM else None
 
 
-def role_choices(entry: er.RegistryEntry) -> list[str]:
+def fitting_roles(entry: er.RegistryEntry) -> tuple[str, ...]:
     """Rollen, die zu diesem Sensor passen."""
     quantity = quantity_of(entry)
     state_class = (entry.capabilities or {}).get(ATTR_STATE_CLASS)
     if quantity is None or state_class not in quantity.state_classes:
-        return []
-    known = _reported_role(entry)
-    return [choice for choice, role in quantity.roles.items() if known in (None, role)]
+        return ()
+    known = reported_role(entry)
+    return tuple(role for role in quantity.roles if known in (None, role))
 
 
 @callback
 def usable_entries(hass: HomeAssistant, device_id: str) -> list[er.RegistryEntry]:
-    """Alle Sensoren eines Geräts, die HausMeter aufnimmt."""
+    """Alle Sensoren eines Geräts, die zu einer Rolle passen."""
     found = er.async_entries_for_device(er.async_get(hass), device_id)
     return sorted(
-        (entry for entry in found if quantity_of(entry) is not None),
+        (entry for entry in found if fitting_roles(entry)),
         key=lambda entry: entry.entity_id,
     )
 
@@ -167,12 +173,18 @@ def resolve(hass: HomeAssistant, meters: Iterable[ConfigSubentry]) -> Selection:
         device_id: str | None = meter.data.get(CONF_DEVICE)
         sensors: Mapping[str, str] = meter.data[CONF_SENSORS]
         device = devices.async_get(device_id) if device_id else None
-        found = [entities.entities.get_entry(ident) for ident in sensors]
-        if None in found or (device_id and device is None):
+        found = {
+            role: entities.entities.get_entry(ident) for role, ident in sensors.items()
+        }
+        if None in found.values() or (device_id and device is None):
             selection.missing.append(meter.title)
         members = sorted(
-            (entry for entry in found if entry and quantity_of(entry) is not None),
-            key=lambda entry: entry.entity_id,
+            (
+                (entry, role)
+                for role, entry in found.items()
+                if entry and quantity_of(entry) is not None
+            ),
+            key=lambda member: member[0].entity_id,
         )
         # Ein Sensor ohne Gerät ist sein eigener Knoten.
         key = node_key(meter.unique_id or "")
@@ -181,7 +193,7 @@ def resolve(hass: HomeAssistant, meters: Iterable[ConfigSubentry]) -> Selection:
         name = (
             device.name_by_user or device.name
             if device is not None
-            else entry_name(hass, members[0])
+            else entry_name(hass, members[0][0])
         )
         # Hersteller und Modell stehen bei einem Kindgerät am Hauptgerät.
         hardware = (
@@ -191,7 +203,7 @@ def resolve(hass: HomeAssistant, meters: Iterable[ConfigSubentry]) -> Selection:
         )
         if isinstance(hardware, dr.ChildDeviceEntry):
             hardware = None
-        points = [_point(entry, key, sensors[entry.id]) for entry in members]
+        points = [_point(entry, key, role) for entry, role in members]
         selection.points.extend(points)
         selection.nodes[key] = Node(
             key=key,
@@ -206,18 +218,18 @@ def resolve(hass: HomeAssistant, meters: Iterable[ConfigSubentry]) -> Selection:
                     point.quantity.unit,
                     point.role,
                 )
-                for point, entry in zip(points, members, strict=True)
+                for point, (entry, _) in zip(points, members, strict=True)
             ),
         )
     return selection
 
 
-def _point(entry: er.RegistryEntry, node: str, choice: str) -> Point:
+def _point(entry: er.RegistryEntry, node: str, role: str) -> Point:
     quantity = quantity_of(entry)
     assert quantity is not None
-    # Ohne passende Angabe geht der Wert ohne Rolle hinaus; geraten wird nicht.
-    role = quantity.roles[choice] if choice in role_choices(entry) else None
-    return Point(entry.entity_id, node, entry.id, quantity, role)
+    # Passt die Angabe nicht mehr, geht der Wert ohne Rolle hinaus; geraten wird nicht.
+    fits = role in fitting_roles(entry)
+    return Point(entry.entity_id, node, entry.id, quantity, role if fits else None)
 
 
 @callback

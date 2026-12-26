@@ -1,0 +1,63 @@
+{
+  "input": {
+    "ts": 1788000000,
+    "node": {
+      "key": "ha.0a01484147c2",
+      "name": "Stromzähler",
+      "manufacturer": "Muster",
+      "product": "Z1",
+      "serial": "4711",
+      "datapoints": [
+        { "key": "e1", "name": "Bezug", "unit": "Wh", "role": "energy_import_total" },
+        { "key": "p1", "name": "Leistung", "unit": "W", "role": "power_total" },
+        { "key": "u1", "name": "Spannung", "unit": "V" },
+        { "key": "i1", "name": "", "unit": "A", "role": "current_l1" }
+      ]
+    },
+    "samples": [
+      { "ts": 1788000060, "values": { "e1": 12345.6, "p1": -1500 } },
+      { "ts": 1788000000, "values": { "e1": 12340 } }
+    ]
+  },
+  "messages": {
+    "status": { "v": 2, "online": true, "uptime": 3600, "fw": "1.2.3" },
+    "offline": { "v": 2, "online": false },
+    "settings": {
+      "v": 2,
+      "ts": 1788000000,
+      "rev": 1,
+      "settings": { "cloudInterval": "60", "deviceName": "Home Assistant" }
+    },
+    "nodes": {
+      "v": 2,
+      "ts": 1788000000,
+      "nodes": [
+        {
+          "key": "ha.0a01484147c2",
+          "name": "Stromzähler",
+          "manufacturer": "Muster",
+          "product": "Z1",
+          "serial": "4711",
+          "protocol": "home-assistant"
+        }
+      ]
+    },
+    "datapoints": {
+      "v": 2,
+      "datapoints": [
+        { "key": "e1", "name": "Bezug", "u": 30, "role": "energy_import_total" },
+        { "key": "p1", "name": "Leistung", "u": 27, "role": "power_total" },
+        { "key": "u1", "name": "Spannung", "u": 35 },
+        { "key": "i1", "name": "i1", "u": 33, "role": "current_l1" }
+      ]
+    },
+    "telemetry": { "v": 2, "ts": 1788000060, "dp": { "e1": 12345.6, "p1": -1500 } },
+    "backfill": {
+      "v": 2,
+      "samples": [
+        { "ts": 1788000000, "dp": { "e1": 12340 } },
+        { "ts": 1788000060, "dp": { "e1": 12345.6, "p1": -1500 } }
+      ]
+    }
+  }
+}

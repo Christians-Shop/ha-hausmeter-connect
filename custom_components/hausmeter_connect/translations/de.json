@@ -1,0 +1,112 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Mit HausMeter koppeln",
+        "description": "HausMeter Connect bringt Zähler aus Home Assistant in dein HausMeter-Konto. Im nächsten Schritt bekommst du einen Code, den du in HausMeter freigibst. Gesendet wird nichts, bevor du Geräte gewählt und in HausMeter zugelassen hast."
+      },
+      "reauth_confirm": {
+        "title": "Erneut koppeln",
+        "description": "HausMeter lehnt die gespeicherten Zugangsdaten ab. Kopple Home Assistant erneut. Deine Auswahl bleibt erhalten, und gepufferte Werte werden nachgeliefert, wenn du wieder dieselbe Installation freigibst."
+      },
+      "reconfigure": {
+        "title": "Neu koppeln",
+        "description": "Kopple Home Assistant erneut, zum Beispiel mit einer anderen Anlage. Die Auswahl der Geräte bleibt erhalten, zulassen musst du sie in der neuen Anlage noch einmal."
+      },
+      "retry": {
+        "title": "Nicht gekoppelt",
+        "description": "Mit „OK“ bekommst du einen neuen Code."
+      }
+    },
+    "progress": {
+      "wait_for_approval": "Öffne [HausMeter]({url}), melde dich an und gib diese Installation frei. Dein Code:\n\n## {code}\n\nDer Code gilt 15 Minuten. Dieses Fenster geht nach der Freigabe von selbst weiter."
+    },
+    "error": {
+      "cannot_connect": "HausMeter ist nicht erreichbar. Prüfe die Internetverbindung und versuche es erneut.",
+      "denied": "Die Kopplung wurde in HausMeter abgelehnt.",
+      "expired": "Der Code ist abgelaufen.",
+      "rejected": "HausMeter hat die Anfrage nicht angenommen. Versuche es mit einem neuen Code.",
+      "unknown": "Unerwarteter Fehler, Einzelheiten stehen im Protokoll."
+    },
+    "abort": {
+      "already_configured": "HausMeter Connect ist schon eingerichtet.",
+      "reauth_successful": "Home Assistant ist wieder gekoppelt.",
+      "reconfigure_successful": "Home Assistant ist neu gekoppelt."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Zähler auswählen",
+        "description": "Wähle, was HausMeter bekommen soll. Danach lässt du jedes Gerät in HausMeter noch einmal zu, erst dann werden Werte gesendet.",
+        "data": {
+          "devices": "Geräte",
+          "entities": "Einzelne Sensoren"
+        },
+        "data_description": {
+          "devices": "Ein Gerät bringt alle Sensoren für Energie, Leistung, Spannung und Strom mit, auch später hinzukommende. Wähle keine Leseköpfe, die schon selbst mit HausMeter verbunden sind, sie würden doppelt gezählt.",
+          "entities": "Für Sensoren ohne Gerät, oder wenn du nicht alle Sensoren eines Geräts senden willst."
+        }
+      },
+      "roles": {
+        "title": "Was misst der Sensor?",
+        "description": "Home Assistant weiß nicht, ob ein Zählerstand Bezug oder Einspeisung ist ({count} Sensoren). Ohne Angabe kommt der Wert in HausMeter an, lässt sich dort aber nicht als Zähler führen. Eine falsche Angabe lässt sich für schon gesendete Werte nicht mehr berichtigen, lass im Zweifel „Keine Angabe“ stehen.\n\nGib Bezug und Einspeisung nur bei fortlaufenden Zählerständen an, nicht bei Werten, die täglich oder monatlich auf null springen."
+      }
+    },
+    "error": {
+      "no_unique_id": "Mindestens ein Sensor hat keine eindeutige Kennung. Sein Verlauf bräche beim Umbenennen ab. Gib ihm in seiner Konfiguration eine „unique_id“.",
+      "too_many_devices": "HausMeter nimmt höchstens {limit} Geräte an."
+    }
+  },
+  "selector": {
+    "role": {
+      "options": {
+        "none": "Keine Angabe",
+        "import": "Bezug (Zählerstand)",
+        "import_t1": "Bezug Tarif 1 (HT)",
+        "import_t2": "Bezug Tarif 2 (NT)",
+        "export": "Einspeisung (Zählerstand)",
+        "total": "Gesamt",
+        "l1": "Phase L1",
+        "l2": "Phase L2",
+        "l3": "Phase L3"
+      }
+    }
+  },
+  "entity": {
+    "sensor": {
+      "connection": {
+        "name": "Verbindung",
+        "state": {
+          "connected": "Verbunden",
+          "waiting": "Verbunden, HausMeter nimmt gerade nichts an",
+          "disconnected": "Getrennt"
+        }
+      },
+      "last_sent": {
+        "name": "Zuletzt gesendet"
+      },
+      "sending_devices": {
+        "name": "Zugelassene Geräte"
+      },
+      "buffered": {
+        "name": "Gepufferte Messungen"
+      }
+    }
+  },
+  "issues": {
+    "selection_missing": {
+      "title": "Für HausMeter gewählte Geräte fehlen",
+      "description": "{count} Einträge deiner Auswahl gibt es in Home Assistant nicht mehr. Für sie werden keine Werte gesendet.\n\nÖffne HausMeter Connect unter Einstellungen → Geräte & Dienste, wähle „Konfigurieren“, prüfe die Auswahl und speichere sie."
+    },
+    "too_many_datapoints": {
+      "title": "Zu viele Sensoren an einem Gerät",
+      "description": "HausMeter nimmt höchstens {limit} Sensoren je Gerät an. Diese Geräte haben mehr und werden deshalb nicht gesendet: {devices}\n\nÖffne HausMeter Connect unter Einstellungen → Geräte & Dienste, wähle „Konfigurieren“ und nimm statt des ganzen Geräts einzelne Sensoren."
+    }
+  },
+  "exceptions": {
+    "buffer_failed": {
+      "message": "Der Puffer lässt sich nicht öffnen: {error}"
+    }
+  }
+}

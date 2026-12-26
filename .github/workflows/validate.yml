@@ -1,0 +1,32 @@
+# Prüfungen, die der Marketplace-Katalog (hacs/default) verlangt.
+# Beide müssen ohne `ignore` grün sein, bevor ein Katalogeintrag möglich ist.
+name: Validate
+
+on:
+  push:
+  pull_request:
+  schedule:
+    - cron: "0 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  hacs:
+    name: HACS-/Marketplace-Prüfung
+    # Die HACS-Action prüft nur öffentliche Repositorys; solange dieses
+    # privat ist, wird der Job übersprungen.
+    if: ${{ !github.event.repository.private }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: hacs/action@main
+        with:
+          category: integration
+
+  hassfest:
+    name: hassfest
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: home-assistant/actions/hassfest@master

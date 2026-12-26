@@ -1,0 +1,17 @@
+{
+  "domain": "hausmeter_connect",
+  "name": "HausMeter Connect",
+  "categories": ["energy.meters_monitoring"],
+  "codeowners": ["@ChristiansTech-blog"],
+  "config_flow": true,
+  "connectivity": ["mqtt"],
+  "dependencies": [],
+  "documentation": "https://github.com/Christians-Shop/ha-hausmeter-connect",
+  "integration_type": "service",
+  "iot_class": "cloud_push",
+  "issue_tracker": "https://github.com/Christians-Shop/ha-hausmeter-connect/issues",
+  "loggers": ["paho"],
+  "requirements": ["paho-mqtt>=2.1.0"],
+  "single_config_entry": true,
+  "version": "0.1.0"
+}

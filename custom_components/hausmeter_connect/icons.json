@@ -1,0 +1,22 @@
+{
+  "entity": {
+    "sensor": {
+      "connection": {
+        "default": "mdi:cloud-check-outline",
+        "state": {
+          "waiting": "mdi:cloud-clock-outline",
+          "disconnected": "mdi:cloud-off-outline"
+        }
+      },
+      "last_sent": {
+        "default": "mdi:cloud-upload-outline"
+      },
+      "sending_devices": {
+        "default": "mdi:devices"
+      },
+      "buffered": {
+        "default": "mdi:tray-full"
+      }
+    }
+  }
+}

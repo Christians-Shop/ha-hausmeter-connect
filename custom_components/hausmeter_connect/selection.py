@@ -2,10 +2,10 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 import math
-from typing import Any, Final
+from typing import Final
 
 from homeassistant.components.sensor import (
     ATTR_STATE_CLASS,
@@ -13,6 +13,7 @@ from homeassistant.components.sensor import (
     SensorDeviceClass,
     SensorStateClass,
 )
+from homeassistant.config_entries import ConfigSubentry
 from homeassistant.const import ATTR_UNIT_OF_MEASUREMENT
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
@@ -25,9 +26,10 @@ from homeassistant.util.unit_conversion import (
     PowerConverter,
 )
 
-from .const import CONF_DEVICES, CONF_ENTITIES, CONF_ROLES
-from .protocol import MAX_DATAPOINTS, Datapoint, Node, node_key
+from .const import CONF_DEVICE, CONF_SENSORS
+from .protocol import Datapoint, Node, node_key
 
+# Senden, aber ohne Rolle.
 ROLE_NONE: Final = "none"
 
 _TOTAL = (SensorStateClass.TOTAL, SensorStateClass.TOTAL_INCREASING)
@@ -103,10 +105,8 @@ class Selection:
 
     nodes: dict[str, Node] = field(default_factory=dict)
     points: list[Point] = field(default_factory=list)
-    # Gewähltes, das es in Home Assistant nicht mehr gibt.
-    missing: int = 0
-    # Geräte mit mehr Sensoren, als die Cloud je Gerät annimmt.
-    too_many: list[str] = field(default_factory=list)
+    # Zähler, von denen es etwas in Home Assistant nicht mehr gibt.
+    missing: list[str] = field(default_factory=list)
 
 
 def quantity_of(entry: er.RegistryEntry) -> Quantity | None:
@@ -126,30 +126,13 @@ def role_choices(entry: er.RegistryEntry) -> list[str]:
 
 
 @callback
-def chosen_entries(
-    hass: HomeAssistant, options: Mapping[str, Any]
-) -> tuple[list[er.RegistryEntry], int]:
-    """Alle gewählten Sensoren und die Zahl der verschwundenen Einträge.
-
-    Ein gewähltes Gerät bringt alle passenden Sensoren mit, auch spätere.
-    """
-    entities = er.async_get(hass)
-    devices = dr.async_get(hass)
-    chosen: dict[str, er.RegistryEntry] = {}
-    missing = 0
-    for device_id in options.get(CONF_DEVICES, []):
-        if devices.async_get(device_id) is None:
-            missing += 1
-            continue
-        for entry in er.async_entries_for_device(entities, device_id):
-            chosen[entry.id] = entry
-    for registry_id in options.get(CONF_ENTITIES, []):
-        if (found := entities.entities.get_entry(registry_id)) is None:
-            missing += 1
-        else:
-            chosen[found.id] = found
-    entries = [entry for entry in chosen.values() if quantity_of(entry) is not None]
-    return sorted(entries, key=lambda entry: entry.entity_id), missing
+def usable_entries(hass: HomeAssistant, device_id: str) -> list[er.RegistryEntry]:
+    """Alle Sensoren eines Geräts, die HausMeter aufnimmt."""
+    found = er.async_entries_for_device(er.async_get(hass), device_id)
+    return sorted(
+        (entry for entry in found if quantity_of(entry) is not None),
+        key=lambda entry: entry.entity_id,
+    )
 
 
 def entry_name(hass: HomeAssistant, entry: er.RegistryEntry) -> str:
@@ -161,22 +144,26 @@ def entry_name(hass: HomeAssistant, entry: er.RegistryEntry) -> str:
 
 
 @callback
-def resolve(hass: HomeAssistant, options: Mapping[str, Any]) -> Selection:
-    """Bilde aus der Wahl die Knoten und Datenpunkte für die Cloud."""
-    entries, missing = chosen_entries(hass, options)
-    selection = Selection(missing=missing)
+def resolve(hass: HomeAssistant, meters: Iterable[ConfigSubentry]) -> Selection:
+    """Bilde aus den gewählten Zählern die Knoten und Datenpunkte für die Cloud."""
+    selection = Selection()
+    entities = er.async_get(hass)
     devices = dr.async_get(hass)
-    roles: Mapping[str, str] = options.get(CONF_ROLES, {})
-
-    grouped: dict[str, list[er.RegistryEntry]] = {}
-    for entry in entries:
+    for meter in meters:
+        device_id: str | None = meter.data.get(CONF_DEVICE)
+        sensors: Mapping[str, str] = meter.data[CONF_SENSORS]
+        device = devices.async_get(device_id) if device_id else None
+        found = [entities.entities.get_entry(ident) for ident in sensors]
+        if None in found or (device_id and device is None):
+            selection.missing.append(meter.title)
+        members = sorted(
+            (entry for entry in found if entry and quantity_of(entry) is not None),
+            key=lambda entry: entry.entity_id,
+        )
         # Ein Sensor ohne Gerät ist sein eigener Knoten.
-        grouped.setdefault(entry.device_id or entry.id, []).append(entry)
-
-    for ident, members in grouped.items():
-        if (key := node_key(ident)) is None:
+        key = node_key(meter.unique_id or "")
+        if key is None or not members or (device_id and device is None):
             continue
-        device = devices.async_get(ident)
         name = (
             device.name_by_user or device.name
             if device is not None
@@ -190,10 +177,7 @@ def resolve(hass: HomeAssistant, options: Mapping[str, Any]) -> Selection:
         )
         if isinstance(hardware, dr.ChildDeviceEntry):
             hardware = None
-        if len(members) > MAX_DATAPOINTS:
-            selection.too_many.append(name or ident)
-            continue
-        points = [_point(entry, key, roles) for entry in members]
+        points = [_point(entry, key, sensors[entry.id]) for entry in members]
         selection.points.extend(points)
         selection.nodes[key] = Node(
             key=key,
@@ -214,10 +198,9 @@ def resolve(hass: HomeAssistant, options: Mapping[str, Any]) -> Selection:
     return selection
 
 
-def _point(entry: er.RegistryEntry, node: str, roles: Mapping[str, str]) -> Point:
+def _point(entry: er.RegistryEntry, node: str, choice: str) -> Point:
     quantity = quantity_of(entry)
     assert quantity is not None
-    choice = roles.get(entry.id, ROLE_NONE)
     # Ohne passende Angabe geht der Wert ohne Rolle hinaus; geraten wird nicht.
     role = quantity.roles[choice] if choice in role_choices(entry) else None
     return Point(entry.entity_id, node, entry.id, quantity, role)

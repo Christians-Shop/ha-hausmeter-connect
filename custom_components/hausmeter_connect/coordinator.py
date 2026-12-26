@@ -39,7 +39,6 @@ from .const import (
     CONF_USERNAME,
     DOMAIN,
     ISSUE_MISSING,
-    ISSUE_TOO_MANY,
     SEND_INTERVAL,
 )
 from .pairing import Credentials
@@ -188,41 +187,26 @@ class HausMeterCoordinator:
     async def _async_refresh_selection(self) -> None:
         """Lies die Wahl neu und melde geänderte Geräte."""
         old = self.selection
-        self.selection = resolve(self.hass, self.entry.options)
-        self._async_update_issues()
+        self.selection = resolve(self.hass, self.entry.subentries.values())
+        self._async_update_issue()
         if self.selection.nodes != old.nodes:
             await self._cloud.set_nodes(self.selection.nodes)
         self._async_changed()
 
     @callback
-    def _async_update_issues(self) -> None:
-        for issue, active, placeholders in (
-            (
+    def _async_update_issue(self) -> None:
+        if missing := self.selection.missing:
+            ir.async_create_issue(
+                self.hass,
+                DOMAIN,
                 ISSUE_MISSING,
-                self.selection.missing > 0,
-                {"count": str(self.selection.missing)},
-            ),
-            (
-                ISSUE_TOO_MANY,
-                bool(self.selection.too_many),
-                {
-                    "devices": ", ".join(self.selection.too_many),
-                    "limit": str(protocol.MAX_DATAPOINTS),
-                },
-            ),
-        ):
-            if active:
-                ir.async_create_issue(
-                    self.hass,
-                    DOMAIN,
-                    issue,
-                    is_fixable=False,
-                    severity=ir.IssueSeverity.WARNING,
-                    translation_key=issue,
-                    translation_placeholders=placeholders,
-                )
-            else:
-                ir.async_delete_issue(self.hass, DOMAIN, issue)
+                is_fixable=False,
+                severity=ir.IssueSeverity.WARNING,
+                translation_key=ISSUE_MISSING,
+                translation_placeholders={"meters": ", ".join(missing)},
+            )
+        else:
+            ir.async_delete_issue(self.hass, DOMAIN, ISSUE_MISSING)
 
     async def _async_send(self, now: datetime) -> None:
         """Sende die aktuellen Werte aller gewählten Geräte."""

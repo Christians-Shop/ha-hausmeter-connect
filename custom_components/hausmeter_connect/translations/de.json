@@ -34,34 +34,50 @@
       "reconfigure_successful": "Home Assistant ist neu gekoppelt."
     }
   },
-  "options": {
-    "step": {
-      "init": {
-        "title": "Zähler auswählen",
-        "description": "Wähle, was HausMeter bekommen soll. Danach lässt du jedes Gerät in HausMeter noch einmal zu, erst dann werden Werte gesendet.",
-        "data": {
-          "devices": "Geräte",
-          "entities": "Einzelne Sensoren"
+  "config_subentries": {
+    "meter": {
+      "entry_type": "Zähler",
+      "initiate_flow": {
+        "user": "Zähler hinzufügen",
+        "reconfigure": "Zähler bearbeiten"
+      },
+      "step": {
+        "user": {
+          "title": "Zähler hinzufügen",
+          "description": "Wähle ein Gerät aus Home Assistant. Im nächsten Schritt sagst du, welche seiner Sensoren HausMeter bekommt. Danach lässt du den Zähler in HausMeter noch einmal zu, erst dann werden Werte gesendet.",
+          "data": {
+            "device": "Gerät",
+            "entity": "Oder: Sensor ohne Gerät"
+          },
+          "data_description": {
+            "device": "Wähle keinen Lesekopf, der schon selbst mit HausMeter verbunden ist, er würde doppelt gezählt.",
+            "entity": "Nur für Sensoren, die zu keinem Gerät gehören, etwa selbst angelegte Vorlagen."
+          }
         },
-        "data_description": {
-          "devices": "Ein Gerät bringt alle Sensoren für Energie, Leistung, Spannung und Strom mit, auch später hinzukommende. Wähle keine Leseköpfe, die schon selbst mit HausMeter verbunden sind, sie würden doppelt gezählt.",
-          "entities": "Für Sensoren ohne Gerät, oder wenn du nicht alle Sensoren eines Geräts senden willst."
+        "sensors": {
+          "title": "{name}",
+          "description": "Was misst jeder Sensor? Gesendet wird nur, was du hier wählst.\n\nHome Assistant weiß nicht, ob ein Sensor Strom oder Wärme misst und ob ein Zählerstand Bezug oder Einspeisung ist. Eine falsche Angabe lässt sich für schon gesendete Werte nicht mehr berichtigen. „Senden, ohne Angabe“ zeigt den Wert in HausMeter, führt ihn aber nicht als Zähler.\n\nEinen Zählerstand gibst du nur bei fortlaufenden Werten an, nicht bei Werten, die täglich oder monatlich auf null springen. Einspeisung führt HausMeter nur als Gesamtwert, nicht nach Tarif."
         }
       },
-      "roles": {
-        "title": "Was misst der Sensor?",
-        "description": "Home Assistant weiß nicht, ob ein Sensor Strom oder Wärme misst und ob ein Zählerstand Bezug oder Einspeisung ist ({count} Sensoren). Ohne Angabe kommt der Wert in HausMeter an, lässt sich dort aber nicht als Zähler führen. Eine falsche Angabe lässt sich für schon gesendete Werte nicht mehr berichtigen, lass im Zweifel „Keine Angabe“ stehen.\n\nWähle bei einem Wärmezähler nur Angaben, die mit „Wärme“ beginnen. Einspeisung führt HausMeter nur als Gesamtwert, lass Einspeisung nach Tarif auf „Keine Angabe“ stehen.\n\nGib einen Zählerstand nur bei fortlaufenden Werten an, nicht bei Werten, die täglich oder monatlich auf null springen."
+      "error": {
+        "choose_one": "Wähle entweder ein Gerät oder einen Sensor.",
+        "no_unique_id": "Dieser Sensor hat keine eindeutige Kennung. Sein Verlauf bräche beim Umbenennen ab. Gib ihm in seiner Konfiguration eine „unique_id“.",
+        "no_sensors": "Hier gibt es keinen aktiven Sensor für Energie, Leistung, Spannung oder Strom.",
+        "already_configured": "Diesen Zähler gibt es schon. Du kannst ihn in der Liste bearbeiten.",
+        "nothing_selected": "Wähle für mindestens einen Sensor, was er misst.",
+        "too_many_sensors": "HausMeter nimmt höchstens {limit} Sensoren je Zähler an."
+      },
+      "abort": {
+        "too_many_meters": "HausMeter nimmt höchstens {limit} Zähler an.",
+        "no_sensors": "Von diesem Zähler gibt es in Home Assistant keinen aktiven Sensor mehr. Du kannst ihn entfernen."
       }
-    },
-    "error": {
-      "no_unique_id": "Mindestens ein Sensor hat keine eindeutige Kennung. Sein Verlauf bräche beim Umbenennen ab. Gib ihm in seiner Konfiguration eine „unique_id“.",
-      "too_many_devices": "HausMeter nimmt höchstens {limit} Geräte an."
     }
   },
   "selector": {
     "role": {
       "options": {
-        "none": "Keine Angabe",
+        "skip": "Nicht senden",
+        "none": "Senden, ohne Angabe",
         "import": "Strom: Bezug (Zählerstand)",
         "import_t1": "Strom: Bezug Tarif 1 (HT)",
         "import_t2": "Strom: Bezug Tarif 2 (NT)",
@@ -98,12 +114,8 @@
   },
   "issues": {
     "selection_missing": {
-      "title": "Für HausMeter gewählte Geräte fehlen",
-      "description": "{count} Einträge deiner Auswahl gibt es in Home Assistant nicht mehr. Für sie werden keine Werte gesendet.\n\nÖffne HausMeter Connect unter Einstellungen → Geräte & Dienste, wähle „Konfigurieren“, prüfe die Auswahl und speichere sie."
-    },
-    "too_many_datapoints": {
-      "title": "Zu viele Sensoren an einem Gerät",
-      "description": "HausMeter nimmt höchstens {limit} Sensoren je Gerät an. Diese Geräte haben mehr und werden deshalb nicht gesendet: {devices}\n\nÖffne HausMeter Connect unter Einstellungen → Geräte & Dienste, wähle „Konfigurieren“ und nimm statt des ganzen Geräts einzelne Sensoren."
+      "title": "Für HausMeter gewählte Zähler fehlen",
+      "description": "Von diesen Zählern gibt es das Gerät oder einzelne Sensoren in Home Assistant nicht mehr: {meters}\n\nÖffne HausMeter Connect unter Einstellungen → Geräte & Dienste und bearbeite oder entferne sie."
     }
   },
   "exceptions": {

@@ -34,34 +34,50 @@
       "reconfigure_successful": "Home Assistant has been paired again."
     }
   },
-  "options": {
-    "step": {
-      "init": {
-        "title": "Select meters",
-        "description": "Select what HausMeter should receive. Afterwards you allow each device once more in HausMeter; only then are values sent.",
-        "data": {
-          "devices": "Devices",
-          "entities": "Individual sensors"
+  "config_subentries": {
+    "meter": {
+      "entry_type": "Meter",
+      "initiate_flow": {
+        "user": "Add meter",
+        "reconfigure": "Edit meter"
+      },
+      "step": {
+        "user": {
+          "title": "Add meter",
+          "description": "Select a device from Home Assistant. In the next step you choose which of its sensors HausMeter receives. Afterwards you allow the meter once more in HausMeter; only then are values sent.",
+          "data": {
+            "device": "Device",
+            "entity": "Or: sensor without a device"
+          },
+          "data_description": {
+            "device": "Do not select a reading head that is already connected to HausMeter itself, it would be counted twice.",
+            "entity": "Only for sensors that do not belong to a device, such as your own templates."
+          }
         },
-        "data_description": {
-          "devices": "A device includes all of its energy, power, voltage and current sensors, also those added later. Do not select reading heads that are already connected to HausMeter themselves, they would be counted twice.",
-          "entities": "For sensors without a device, or if you do not want to send all sensors of a device."
+        "sensors": {
+          "title": "{name}",
+          "description": "What does each sensor measure? Only what you choose here is sent.\n\nHome Assistant does not know whether a sensor measures electricity or heat, nor whether a meter reading is grid import or export. A wrong choice cannot be corrected for values already sent. “Send, not specified” shows the value in HausMeter but does not use it as a meter.\n\nOnly choose a meter reading for continuous values, not for values that reset to zero daily or monthly. HausMeter keeps export as a total only, not by tariff."
         }
       },
-      "roles": {
-        "title": "What does the sensor measure?",
-        "description": "Home Assistant does not know whether a sensor measures electricity or heat, nor whether a meter reading is grid import or export ({count} sensors). Without this information the value arrives in HausMeter but cannot be used as a meter there. A wrong choice cannot be corrected for values already sent, so leave “Not specified” if in doubt.\n\nFor a heat meter, only choose options that start with “Heat”. HausMeter keeps export as a total only, so leave export by tariff at “Not specified”.\n\nOnly choose a meter reading for continuous values, not for values that reset to zero daily or monthly."
+      "error": {
+        "choose_one": "Select either a device or a sensor.",
+        "no_unique_id": "This sensor has no unique ID. Its history would break when renamed. Give it a “unique_id” in its configuration.",
+        "no_sensors": "There is no enabled sensor for energy, power, voltage or current here.",
+        "already_configured": "This meter already exists. You can edit it in the list.",
+        "nothing_selected": "Choose what at least one sensor measures.",
+        "too_many_sensors": "HausMeter accepts at most {limit} sensors per meter."
+      },
+      "abort": {
+        "too_many_meters": "HausMeter accepts at most {limit} meters.",
+        "no_sensors": "This meter no longer has an enabled sensor in Home Assistant. You can remove it."
       }
-    },
-    "error": {
-      "no_unique_id": "At least one sensor has no unique ID. Its history would break when renamed. Give it a “unique_id” in its configuration.",
-      "too_many_devices": "HausMeter accepts at most {limit} devices."
     }
   },
   "selector": {
     "role": {
       "options": {
-        "none": "Not specified",
+        "skip": "Do not send",
+        "none": "Send, not specified",
         "import": "Electricity: import (meter reading)",
         "import_t1": "Electricity: import tariff 1 (peak)",
         "import_t2": "Electricity: import tariff 2 (off-peak)",
@@ -98,12 +114,8 @@
   },
   "issues": {
     "selection_missing": {
-      "title": "Devices selected for HausMeter are missing",
-      "description": "{count} entries of your selection no longer exist in Home Assistant. No values are sent for them.\n\nOpen HausMeter Connect under Settings → Devices & services, select “Configure”, check the selection and save it."
-    },
-    "too_many_datapoints": {
-      "title": "Too many sensors on one device",
-      "description": "HausMeter accepts at most {limit} sensors per device. These devices have more and are therefore not sent: {devices}\n\nOpen HausMeter Connect under Settings → Devices & services, select “Configure” and pick individual sensors instead of the whole device."
+      "title": "Meters selected for HausMeter are missing",
+      "description": "The device or individual sensors of these meters no longer exist in Home Assistant: {meters}\n\nOpen HausMeter Connect under Settings → Devices & services and edit or remove them."
     }
   },
   "exceptions": {

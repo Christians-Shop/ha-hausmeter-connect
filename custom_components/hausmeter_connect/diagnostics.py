@@ -27,8 +27,7 @@ async def async_get_config_entry_diagnostics(
             "last_sent": state.last_sent,
             "buffered": state.pending,
         },
-        "missing": selection.missing,
-        "too_many_datapoints": len(selection.too_many),
+        "missing": len(selection.missing),
         "devices": [
             {
                 "key": node.key,

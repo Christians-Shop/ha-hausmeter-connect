@@ -10,7 +10,11 @@ from typing import Any
 from unittest.mock import patch
 
 from freezegun.api import FrozenDateTimeFactory
-from homeassistant.config_entries import SOURCE_REAUTH, ConfigEntryState
+from homeassistant.config_entries import (
+    SOURCE_REAUTH,
+    ConfigEntryState,
+    ConfigSubentry,
+)
 from homeassistant.core import CoreState, HomeAssistant
 from homeassistant.helpers import (
     device_registry as dr,
@@ -30,6 +34,7 @@ from pytest_homeassistant_custom_component.components.diagnostics import (
 from custom_components.hausmeter_connect.cloud import _Session
 from custom_components.hausmeter_connect.const import CONF_PORT, DOMAIN
 from custom_components.hausmeter_connect.pairing import Credentials
+from custom_components.hausmeter_connect.selection import resolve
 
 from .cloud import BASE, PASSWORD, FakeBroker
 from .conftest import MODULE, SERIAL, House
@@ -299,14 +304,14 @@ async def test_registry_changes(
     await tick()
     issue = issues.async_get_issue(DOMAIN, "selection_missing")
     assert issue is not None
-    assert issue.translation_placeholders == {"count": "2"}
+    assert issue.translation_placeholders == {"meters": "Wallbox, Lose"}
     await broker.wait(lambda: len(broker.on("nodes")[-1]["nodes"]) == 1)
 
 
-async def test_child_device_and_limits(
-    hass: HomeAssistant, entry: MockConfigEntry, house: House, broker: FakeBroker
+async def test_child_device(
+    hass: HomeAssistant, entry: MockConfigEntry, house: House
 ) -> None:
-    """Kindgeräte erben Hersteller und Modell; zu große Geräte bleiben draußen."""
+    """Kindgeräte erben Hersteller und Modell."""
     source = er.async_get(hass).async_get("sensor.bezug")
     assert source is not None
     child = dr.async_get(hass).async_get_or_create_child(
@@ -316,19 +321,27 @@ async def test_child_device_and_limits(
         name="Kanal 2",
     )
     er.async_get(hass).async_update_entity("sensor.ladeleistung", device_id=child.id)
-    entry.add_to_hass(hass)
-    hass.config_entries.async_update_entry(
-        entry, options={"devices": [child.id, house.meter]}
-    )
-    with patch(f"{MODULE}.selection.MAX_DATAPOINTS", 1):
-        assert await hass.config_entries.async_setup(entry.entry_id)
-    (node,) = entry.runtime_data.selection.nodes.values()
+    meter = house.meter_data("Kanal 2", child.id, {"sensor.ladeleistung": "total"})
+    (node,) = resolve(hass, [ConfigSubentry(**meter)]).nodes.values()  # type: ignore[arg-type]
     assert (node.key, node.name) == (f"ha.{child.id}", "Kanal 2")
     assert (node.manufacturer, node.product) == ("Muster", "Z1")
-    issue = ir.async_get(hass).async_get_issue(DOMAIN, "too_many_datapoints")
-    assert issue is not None
-    assert issue.translation_placeholders == {"devices": "Stromzähler", "limit": "128"}
-    assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_meter_changes_take_effect(
+    hass: HomeAssistant,
+    broker: FakeBroker,
+    running: MockConfigEntry,
+    keys: dict[str, str],
+) -> None:
+    """Ein entfernter Zähler verschwindet aus dem Fund, die anderen bleiben."""
+    wallbox = next(
+        meter for meter in running.subentries.values() if meter.title == "Wallbox"
+    )
+    hass.config_entries.async_remove_subentry(running, wallbox.subentry_id)
+    await hass.async_block_till_done()
+    await broker.wait(lambda: len(broker.on("nodes")[-1]["nodes"]) == 2)
+    found = {node["key"] for node in broker.on("nodes")[-1]["nodes"]}
+    assert found == {keys["meter"], keys["lose"]}
 
 
 async def test_credentials_rejected(

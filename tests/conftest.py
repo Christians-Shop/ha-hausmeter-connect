@@ -9,6 +9,7 @@ from typing import Any
 from unittest.mock import patch
 
 from aiohttp.test_utils import TestServer
+from homeassistant.config_entries import ConfigSubentryData
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import device_registry as dr, entity_registry as er
 import pytest
@@ -17,15 +18,15 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry
 from custom_components.hausmeter_connect.const import (
     CONF_BASE_TOPIC,
     CONF_CLIENT_ID,
-    CONF_DEVICES,
-    CONF_ENTITIES,
+    CONF_DEVICE,
     CONF_HOST,
     CONF_PASSWORD,
     CONF_PORT,
-    CONF_ROLES,
+    CONF_SENSORS,
     CONF_SITE_NAME,
     CONF_USERNAME,
     DOMAIN,
+    SUBENTRY_METER,
 )
 
 from .cloud import BASE, PASSWORD, FakeBroker, FakePairing
@@ -95,17 +96,30 @@ class House:
             {"unit_of_measurement": unit or entry.unit_of_measurement},
         )
 
+    def meter_data(
+        self, title: str, device: str | None, sensors: dict[str, str]
+    ) -> ConfigSubentryData:
+        """Ein gewählter Zähler, Sensoren mit ihrer Entitäts-ID."""
+        chosen = {self.ids[entity_id]: role for entity_id, role in sensors.items()}
+        return ConfigSubentryData(
+            data={CONF_DEVICE: device, CONF_SENSORS: chosen},
+            subentry_type=SUBENTRY_METER,
+            title=title,
+            unique_id=device or next(iter(chosen)),
+        )
+
     @property
-    def options(self) -> dict[str, Any]:
+    def meters(self) -> list[ConfigSubentryData]:
         """Zähler und Wallbox als Gerät, der lose Sensor einzeln."""
-        return {
-            CONF_DEVICES: [self.meter, self.wallbox],
-            CONF_ENTITIES: [self.ids["sensor.lose"]],
-            CONF_ROLES: {
-                self.ids["sensor.bezug"]: "import",
-                self.ids["sensor.leistung"]: "total",
-            },
-        }
+        return [
+            self.meter_data(
+                "Stromzähler",
+                self.meter,
+                {"sensor.bezug": "import", "sensor.leistung": "total"},
+            ),
+            self.meter_data("Wallbox", self.wallbox, {"sensor.ladeleistung": "none"}),
+            self.meter_data("Lose", None, {"sensor.lose": "none"}),
+        ]
 
 
 @pytest.fixture
@@ -168,5 +182,5 @@ def entry(house: House, broker: FakeBroker) -> MockConfigEntry:
             CONF_BASE_TOPIC: BASE,
             CONF_SITE_NAME: "Musterhaus",
         },
-        options=house.options,
+        subentries_data=house.meters,
     )

@@ -86,22 +86,22 @@ starten. Updates musst du dann selbst einspielen.
 2. Home Assistant zeigt einen **Code** und einen Link. Öffne den Link, melde dich
    in HausMeter an und gib die Installation für deine Anlage frei. Der Code gilt
    15 Minuten.
-3. Wähle in Home Assistant, was HausMeter bekommen soll.
-4. **Lass jedes Gerät in HausMeter zu.** Erst dann gehen Werte hinaus.
+3. Füge in Home Assistant deine Zähler hinzu, einen nach dem anderen.
+4. **Lass jeden Zähler in HausMeter zu.** Erst dann gehen Werte hinaus.
 
-### Auswahl
+### Zähler hinzufügen und bearbeiten
 
-Du änderst sie jederzeit unter *HausMeter Connect → Konfigurieren*.
+Unter *Einstellungen → Geräte & Dienste → HausMeter Connect* steht jeder Zähler
+einzeln. Mit **Zähler hinzufügen** kommt einer dazu, bearbeiten und entfernen
+kannst du ihn jederzeit in der Liste.
 
-- **Geräte:** Ein Gerät bringt alle passenden Sensoren mit, auch später
-  hinzukommende. Kanäle, die Home Assistant als eigenes Gerät führt, wählst du
-  einzeln.
-- **Einzelne Sensoren:** für Sensoren ohne Gerät, oder wenn nicht alle Sensoren
-  eines Geräts gesendet werden sollen.
-- **Was misst der Sensor?** Home Assistant weiß nicht, ob ein Sensor Strom oder
-  Wärme misst und ob ein Zählerstand Bezug oder Einspeisung ist. HausMeter Connect
-  rät nicht: Ohne deine Angabe kommt der
-  Wert an, lässt sich in HausMeter aber nicht als Zähler führen.
+1. **Gerät wählen**, oder einen einzelnen Sensor, der zu keinem Gerät gehört.
+   Kanäle, die Home Assistant als eigenes Gerät führt, wählst du einzeln.
+2. **Angeben, was jeder Sensor misst.** Gesendet wird nur, was du hier wählst, auch
+   später hinzukommende Sensoren bleiben zuerst draußen. Home Assistant weiß nicht,
+   ob ein Sensor Strom oder Wärme misst und ob ein Zählerstand Bezug oder
+   Einspeisung ist, und HausMeter Connect rät nicht. Mit **Senden, ohne Angabe**
+   kommt der Wert an, lässt sich in HausMeter aber nicht als Zähler führen.
 
 > [!IMPORTANT]
 > Gib einen **Zählerstand** nur bei fortlaufenden Werten an, nicht
@@ -114,7 +114,7 @@ Die Integration legt ein Gerät **HausMeter Connect** mit Diagnose-Sensoren an:
 
 - **Verbindung:** *Verbunden*, *Verbunden, HausMeter nimmt gerade nichts an* oder
   *Getrennt*.
-- **Zugelassene Geräte:** wie viele deiner gewählten Geräte in HausMeter
+- **Zugelassene Geräte:** wie viele deiner Zähler in HausMeter
   zugelassen sind.
 - **Zuletzt gesendet** und **Gepufferte Messungen**, beide standardmäßig
   deaktiviert.
@@ -179,7 +179,7 @@ Nach dem Zulassen kann es zwei Minuten dauern.
 <details>
 <summary><b>Der Wert kommt an, ist aber kein Zähler</b></summary>
 
-Dem Sensor fehlt die Angabe, was er misst. Hole sie unter *Konfigurieren* nach.
+Dem Sensor fehlt die Angabe, was er misst. Bearbeite den Zähler und hole sie nach.
 Fehlt der Sensor in dieser Liste, hat er keine passende Zustandsklasse, siehe
 [Unterstützte Sensoren](#unterstützte-sensoren).
 
@@ -204,10 +204,10 @@ bleibt erhalten.
 </details>
 
 <details>
-<summary><b>Reparaturhinweis „Für HausMeter gewählte Geräte fehlen“</b></summary>
+<summary><b>Reparaturhinweis „Für HausMeter gewählte Zähler fehlen“</b></summary>
 
 Ein gewähltes Gerät oder ein Sensor wurde aus Home Assistant entfernt. Öffne
-*Konfigurieren*, prüfe die Auswahl und speichere sie.
+HausMeter Connect und bearbeite oder entferne den genannten Zähler.
 
 </details>
 

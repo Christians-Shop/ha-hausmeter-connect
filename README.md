@@ -97,7 +97,7 @@ kannst du ihn jederzeit in der Liste.
 
 1. **Gerät wählen**, oder einen einzelnen Sensor, der zu keinem Gerät gehört.
    Kanäle, die Home Assistant als eigenes Gerät führt, wählst du einzeln.
-2. **Typ in HausMeter wählen:** Stromzähler oder Wärmezähler. Home Assistant
+2. **Typ in HausMeter wählen:** Stromzähler oder Wärmemengenzähler. Home Assistant
    unterscheidet Strom und Wärme nicht.
 3. **Entitäten zuordnen:** Für jeden Wert in HausMeter wählst du die passende
    Entität. Was leer bleibt, wird nicht gesendet, auch später hinzukommende Sensoren

@@ -11,6 +11,7 @@ from homeassistant.config_entries import SOURCE_USER, FlowType
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.helpers import device_registry as dr, entity_registry as er
+from homeassistant.helpers.translation import async_get_translations
 import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
@@ -371,6 +372,18 @@ async def test_reading_head(hass: HomeAssistant, empty: MockConfigEntry) -> None
             ["sensor.energy_export_total"],
         ),
         "power_total": ("sensor.power_total", ["sensor.power_total"]),
+    }
+
+
+async def test_type_names_reach_the_dialog(
+    hass: HomeAssistant, empty: MockConfigEntry
+) -> None:
+    """Home Assistant liefert die Namen der Typen für den Dialog aus."""
+    texts = await async_get_translations(hass, "de", "selector", {DOMAIN})
+    prefix = f"component.{DOMAIN}.selector.meter_type.options"
+    assert texts == {
+        f"{prefix}.electricity": "Stromzähler",
+        f"{prefix}.heat": "Wärmemengenzähler",
     }
 
 

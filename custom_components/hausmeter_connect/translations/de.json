@@ -109,7 +109,7 @@
     "meter_type": {
       "options": {
         "electricity": "Stromzähler",
-        "heat": "Wärmezähler"
+        "heat": "Wärmemengenzähler"
       }
     }
   },

@@ -234,7 +234,7 @@ class HausMeterCoordinator:
         for point in self.selection.points:
             if (value := read(self.hass, point)) is None:
                 continue
-            if point.role in protocol.ENERGY_ROLES and not self._guard.accept(
+            if point.role in protocol.COUNTER_ROLES and not self._guard.accept(
                 point.node, point.key, value
             ):
                 continue

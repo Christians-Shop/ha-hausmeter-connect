@@ -34,12 +34,13 @@ NODE_KEY = re.compile(r"[a-z0-9][a-z0-9._:-]{0,63}")
 # Einheiten auf der Leitung als DLMS-Code.
 UNIT_CODES: Final = {"W": 27, "Wh": 30, "A": 33, "V": 35}
 
-ENERGY_ROLES: Final = frozenset(
+COUNTER_ROLES: Final = frozenset(
     {
         "energy_import_total",
         "energy_import_t1",
         "energy_import_t2",
         "energy_export_total",
+        "heat_energy",
     }
 )
 

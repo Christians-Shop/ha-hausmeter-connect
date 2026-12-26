@@ -50,7 +50,7 @@
       },
       "roles": {
         "title": "What does the sensor measure?",
-        "description": "Home Assistant does not know whether a meter reading is grid import or export ({count} sensors). Without this information the value arrives in HausMeter but cannot be used as a meter there. A wrong choice cannot be corrected for values already sent, so leave “Not specified” if in doubt.\n\nOnly choose import or export for continuous meter readings, not for values that reset to zero daily or monthly."
+        "description": "Home Assistant does not know whether a sensor measures electricity or heat, nor whether a meter reading is grid import or export ({count} sensors). Without this information the value arrives in HausMeter but cannot be used as a meter there. A wrong choice cannot be corrected for values already sent, so leave “Not specified” if in doubt.\n\nFor a heat meter, only choose options that start with “Heat”. HausMeter keeps export as a total only, so leave export by tariff at “Not specified”.\n\nOnly choose a meter reading for continuous values, not for values that reset to zero daily or monthly."
       }
     },
     "error": {
@@ -62,14 +62,16 @@
     "role": {
       "options": {
         "none": "Not specified",
-        "import": "Import (meter reading)",
-        "import_t1": "Import tariff 1 (peak)",
-        "import_t2": "Import tariff 2 (off-peak)",
-        "export": "Export (meter reading)",
-        "total": "Total",
+        "import": "Electricity: import (meter reading)",
+        "import_t1": "Electricity: import tariff 1 (peak)",
+        "import_t2": "Electricity: import tariff 2 (off-peak)",
+        "export": "Electricity: total export (meter reading)",
+        "total": "Electricity: total power",
         "l1": "Phase L1",
         "l2": "Phase L2",
-        "l3": "Phase L3"
+        "l3": "Phase L3",
+        "heat_energy": "Heat: energy (meter reading)",
+        "heat_power": "Heat: power"
       }
     }
   },

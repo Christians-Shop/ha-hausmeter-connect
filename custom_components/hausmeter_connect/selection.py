@@ -55,6 +55,8 @@ QUANTITIES: Final[Mapping[str, Quantity]] = {
             "import_t1": "energy_import_t1",
             "import_t2": "energy_import_t2",
             "export": "energy_export_total",
+            # Home Assistant trennt Strom und Wärme nicht; das sagt der Mensch.
+            "heat_energy": "heat_energy",
         },
     ),
     SensorDeviceClass.POWER: Quantity(
@@ -66,6 +68,7 @@ QUANTITIES: Final[Mapping[str, Quantity]] = {
             "l1": "power_l1",
             "l2": "power_l2",
             "l3": "power_l3",
+            "heat_power": "heat_power",
         },
     ),
     SensorDeviceClass.VOLTAGE: Quantity(

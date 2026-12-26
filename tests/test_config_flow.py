@@ -20,7 +20,8 @@ from custom_components.hausmeter_connect.const import (
     CONF_ROLES,
     DOMAIN,
 )
-from custom_components.hausmeter_connect.protocol import serial_number
+from custom_components.hausmeter_connect.protocol import COUNTER_ROLES, serial_number
+from custom_components.hausmeter_connect.selection import resolve
 
 from .cloud import BASE, PASSWORD, POLL_TOKEN, FakePairing
 from .conftest import MODULE, SERIAL, House
@@ -280,6 +281,46 @@ async def test_select_without_role(hass: HomeAssistant, entry: MockConfigEntry) 
     # Der Eintrag lädt danach neu; darauf warten, sonst endet der Test mittendrin.
     await hass.async_block_till_done()
     assert entry.options[CONF_ROLES] == {}
+
+
+async def test_select_heat(hass: HomeAssistant, entry: MockConfigEntry) -> None:
+    """Ein Wärmezähler bekommt Wärme-Rollen, nie eine geratene für Strom."""
+    entry.add_to_hass(hass)
+    entities = er.async_get(hass)
+    energy, power = (
+        entities.async_get_or_create(
+            "sensor",
+            "test",
+            kind,
+            original_device_class=kind,
+            capabilities={"state_class": state_class},
+        )
+        for kind, state_class in (
+            ("energy", "total_increasing"),
+            ("power", "measurement"),
+        )
+    )
+    options = hass.config_entries.options
+    result = await options.async_init(entry.entry_id)
+    result = await options.async_configure(
+        result["flow_id"],
+        {CONF_DEVICES: [], CONF_ENTITIES: [energy.entity_id, power.entity_id]},
+    )
+    schema = result["data_schema"].schema
+    assert [key.default() for key in schema] == ["none", "none"]
+    result = await options.async_configure(
+        result["flow_id"],
+        dict(zip(map(str, schema), ("heat_energy", "heat_power"), strict=True)),
+    )
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    await hass.async_block_till_done()
+    points = resolve(hass, entry.options).points
+    assert [(point.role, point.quantity.unit) for point in points] == [
+        ("heat_energy", "Wh"),
+        ("heat_power", "W"),
+    ]
+    # Auch ein Wärmezählerstand läuft über den Schutz vor Rücksprüngen.
+    assert "heat_energy" in COUNTER_ROLES
 
 
 async def test_select_refuses(

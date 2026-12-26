@@ -40,8 +40,8 @@ geht den umgekehrten Weg, von Home Assistant in die Cloud.
 
 | Geräteklasse | Zustandsklasse | Rolle in HausMeter |
 |---|---|---|
-| Energie | `total`, `total_increasing` | Bezug (gesamt, Tarif 1, Tarif 2), Einspeisung |
-| Leistung | `measurement` | Gesamt, Phase L1, L2, L3 |
+| Energie | `total`, `total_increasing` | Strom: Bezug (gesamt, Tarif 1, Tarif 2), Einspeisung gesamt. Wärme: Wärmemenge |
+| Leistung | `measurement` | Strom: Gesamt, Phase L1, L2, L3. Wärme: Wärmeleistung |
 | Spannung | `measurement` | Phase L1, L2, L3 |
 | Strom | `measurement` | Phase L1, L2, L3 |
 
@@ -98,12 +98,13 @@ Du änderst sie jederzeit unter *HausMeter Connect → Konfigurieren*.
   einzeln.
 - **Einzelne Sensoren:** für Sensoren ohne Gerät, oder wenn nicht alle Sensoren
   eines Geräts gesendet werden sollen.
-- **Was misst der Sensor?** Home Assistant weiß nicht, ob ein Zählerstand Bezug
-  oder Einspeisung ist. HausMeter Connect rät nicht: Ohne deine Angabe kommt der
+- **Was misst der Sensor?** Home Assistant weiß nicht, ob ein Sensor Strom oder
+  Wärme misst und ob ein Zählerstand Bezug oder Einspeisung ist. HausMeter Connect
+  rät nicht: Ohne deine Angabe kommt der
   Wert an, lässt sich in HausMeter aber nicht als Zähler führen.
 
 > [!IMPORTANT]
-> Gib **Bezug** und **Einspeisung** nur bei fortlaufenden Zählerständen an, nicht
+> Gib einen **Zählerstand** nur bei fortlaufenden Werten an, nicht
 > bei Sensoren wie „Verbrauch heute“, die auf null springen. Eine falsche Angabe
 > lässt sich für schon gesendete Werte nicht mehr berichtigen.
 

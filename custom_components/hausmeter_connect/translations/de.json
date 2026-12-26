@@ -50,7 +50,7 @@
       },
       "roles": {
         "title": "Was misst der Sensor?",
-        "description": "Home Assistant weiß nicht, ob ein Zählerstand Bezug oder Einspeisung ist ({count} Sensoren). Ohne Angabe kommt der Wert in HausMeter an, lässt sich dort aber nicht als Zähler führen. Eine falsche Angabe lässt sich für schon gesendete Werte nicht mehr berichtigen, lass im Zweifel „Keine Angabe“ stehen.\n\nGib Bezug und Einspeisung nur bei fortlaufenden Zählerständen an, nicht bei Werten, die täglich oder monatlich auf null springen."
+        "description": "Home Assistant weiß nicht, ob ein Sensor Strom oder Wärme misst und ob ein Zählerstand Bezug oder Einspeisung ist ({count} Sensoren). Ohne Angabe kommt der Wert in HausMeter an, lässt sich dort aber nicht als Zähler führen. Eine falsche Angabe lässt sich für schon gesendete Werte nicht mehr berichtigen, lass im Zweifel „Keine Angabe“ stehen.\n\nWähle bei einem Wärmezähler nur Angaben, die mit „Wärme“ beginnen. Einspeisung führt HausMeter nur als Gesamtwert, lass Einspeisung nach Tarif auf „Keine Angabe“ stehen.\n\nGib einen Zählerstand nur bei fortlaufenden Werten an, nicht bei Werten, die täglich oder monatlich auf null springen."
       }
     },
     "error": {
@@ -62,14 +62,16 @@
     "role": {
       "options": {
         "none": "Keine Angabe",
-        "import": "Bezug (Zählerstand)",
-        "import_t1": "Bezug Tarif 1 (HT)",
-        "import_t2": "Bezug Tarif 2 (NT)",
-        "export": "Einspeisung (Zählerstand)",
-        "total": "Gesamt",
+        "import": "Strom: Bezug (Zählerstand)",
+        "import_t1": "Strom: Bezug Tarif 1 (HT)",
+        "import_t2": "Strom: Bezug Tarif 2 (NT)",
+        "export": "Strom: Einspeisung gesamt (Zählerstand)",
+        "total": "Strom: Gesamtleistung",
         "l1": "Phase L1",
         "l2": "Phase L2",
-        "l3": "Phase L3"
+        "l3": "Phase L3",
+        "heat_energy": "Wärme: Wärmemenge (Zählerstand)",
+        "heat_power": "Wärme: Wärmeleistung"
       }
     }
   },

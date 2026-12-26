@@ -44,6 +44,10 @@ COUNTER_ROLES: Final = frozenset(
     }
 )
 
+# Kennzahl der Geräte-ID eines Zählers; an ihr erkennt die Cloud die Nummer.
+METER_ID_OBIS: Final = "1-0:0.0.9"
+MAX_TEXT: Final = 64
+
 _SERIAL_ALPHABET: Final = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 
 
@@ -58,6 +62,15 @@ class Datapoint:
 
 
 @dataclass(frozen=True, slots=True)
+class MeterNumber:
+    """Die Zählernummer: eine Stammangabe im Katalog, kein Messwert."""
+
+    key: str
+    name: str
+    value: str
+
+
+@dataclass(frozen=True, slots=True)
 class Node:
     """Ein Gerät aus Home Assistant, wie die Cloud es sieht."""
 
@@ -67,6 +80,7 @@ class Node:
     product: str | None = None
     serial: str | None = None
     datapoints: tuple[Datapoint, ...] = ()
+    meter_number: MeterNumber | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -173,23 +187,30 @@ def nodes(ts: int, found: Iterable[Node]) -> str:
 
 def datapoints(node: Node) -> str:
     """Der Katalog eines Knotens."""
-    if len(node.datapoints) > MAX_DATAPOINTS:
-        raise ValueError(f"{len(node.datapoints)} Werte, erlaubt sind {MAX_DATAPOINTS}")
-    return _dump(
-        {
-            "datapoints": [
-                _compact(
-                    {
-                        "key": dp.key,
-                        "name": _short(dp.name) or dp.key,
-                        "u": UNIT_CODES[dp.unit],
-                        "role": dp.role,
-                    }
-                )
-                for dp in node.datapoints
-            ]
-        }
-    )
+    entries = [
+        _compact(
+            {
+                "key": dp.key,
+                "name": _short(dp.name) or dp.key,
+                "u": UNIT_CODES[dp.unit],
+                "role": dp.role,
+            }
+        )
+        for dp in node.datapoints
+    ]
+    if (number := node.meter_number) is not None:
+        entries.append(
+            {
+                "key": number.key,
+                "name": _short(number.name) or number.key,
+                "obis": METER_ID_OBIS,
+                "type": "string",
+                "value": number.value,
+            }
+        )
+    if len(entries) > MAX_DATAPOINTS:
+        raise ValueError(f"{len(entries)} Werte, erlaubt sind {MAX_DATAPOINTS}")
+    return _dump({"datapoints": entries})
 
 
 def telemetry(sample: Sample) -> str:

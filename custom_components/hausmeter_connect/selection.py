@@ -14,7 +14,11 @@ from homeassistant.components.sensor import (
     SensorStateClass,
 )
 from homeassistant.config_entries import ConfigSubentry
-from homeassistant.const import ATTR_UNIT_OF_MEASUREMENT
+from homeassistant.const import (
+    ATTR_UNIT_OF_MEASUREMENT,
+    STATE_UNAVAILABLE,
+    STATE_UNKNOWN,
+)
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import device_registry as dr, entity_registry as er
@@ -26,8 +30,8 @@ from homeassistant.util.unit_conversion import (
     PowerConverter,
 )
 
-from .const import CONF_DEVICE, CONF_SENSORS
-from .protocol import Datapoint, Node, node_key
+from .const import CONF_DEVICE, CONF_METER_NUMBER, CONF_SENSORS
+from .protocol import MAX_TEXT, Datapoint, MeterNumber, Node, node_key
 
 # Die Integration der HausMeter-Leseköpfe. Ihr `translation_key` ist die Rolle, die der
 # Lesekopf selbst meldet: Dort steht fest, was ein Sensor misst.
@@ -155,6 +159,48 @@ def usable_entries(hass: HomeAssistant, device_id: str) -> list[er.RegistryEntry
     )
 
 
+@callback
+def text_entries(hass: HomeAssistant, device_id: str) -> list[er.RegistryEntry]:
+    """Alle Textsensoren eines Geräts; einer davon kann die Zählernummer sein."""
+    found = er.async_entries_for_device(er.async_get(hass), device_id)
+    return sorted(
+        (
+            entry
+            for entry in found
+            if entry.domain == SENSOR_DOMAIN
+            and not (entry.device_class or entry.original_device_class)
+            and not entry.unit_of_measurement
+            and not (entry.capabilities or {}).get(ATTR_STATE_CLASS)
+        ),
+        key=lambda entry: entry.entity_id,
+    )
+
+
+def is_meter_id(entry: er.RegistryEntry) -> bool:
+    """Ob ein HausMeter-Lesekopf hier die Geräte-ID des Zählers meldet."""
+    return entry.platform == READER_PLATFORM and entry.unique_id.endswith(
+        (".1-0:0.0.9", ".id")
+    )
+
+
+def _meter_number(
+    hass: HomeAssistant, ident: str | None, known: dict[str, str]
+) -> MeterNumber | None:
+    """Lies die Zählernummer; fällt der Sensor aus, gilt die zuletzt gelesene."""
+    entry = er.async_get(hass).entities.get_entry(ident) if ident else None
+    if entry is None:
+        return None
+    state = hass.states.get(entry.entity_id)
+    if state is not None and state.state not in (STATE_UNAVAILABLE, STATE_UNKNOWN):
+        text = state.state.strip()
+        # Eine gekürzte Nummer wäre eine falsche.
+        if 0 < len(text) <= MAX_TEXT:
+            known[entry.id] = text
+    if (value := known.get(entry.id)) is None:
+        return None
+    return MeterNumber(entry.id, entry_name(hass, entry), value)
+
+
 def entry_name(hass: HomeAssistant, entry: er.RegistryEntry) -> str:
     """Name des Sensors ohne den Namen des Geräts, soweit bekannt."""
     if name := entry.name or entry.original_name:
@@ -164,8 +210,16 @@ def entry_name(hass: HomeAssistant, entry: er.RegistryEntry) -> str:
 
 
 @callback
-def resolve(hass: HomeAssistant, meters: Iterable[ConfigSubentry]) -> Selection:
-    """Bilde aus den gewählten Zählern die Knoten und Datenpunkte für die Cloud."""
+def resolve(
+    hass: HomeAssistant,
+    meters: Iterable[ConfigSubentry],
+    numbers: dict[str, str] | None = None,
+) -> Selection:
+    """Bilde aus den gewählten Zählern die Knoten und Datenpunkte für die Cloud.
+
+    `numbers` merkt sich die gelesenen Zählernummern über mehrere Aufrufe.
+    """
+    numbers = {} if numbers is None else numbers
     selection = Selection()
     entities = er.async_get(hass)
     devices = dr.async_get(hass)
@@ -219,6 +273,9 @@ def resolve(hass: HomeAssistant, meters: Iterable[ConfigSubentry]) -> Selection:
                     point.role,
                 )
                 for point, (entry, _) in zip(points, members, strict=True)
+            ),
+            meter_number=_meter_number(
+                hass, meter.data.get(CONF_METER_NUMBER), numbers
             ),
         )
     return selection

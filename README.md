@@ -102,7 +102,8 @@ kannst du ihn jederzeit in der Liste.
 3. **Entitäten zuordnen:** Für jeden Wert in HausMeter wählst du die passende
    Entität. Was leer bleibt, wird nicht gesendet, auch später hinzukommende Sensoren
    nicht. HausMeter Connect rät nicht; nur bei HausMeter-Leseköpfen steht die
-   Zuordnung fest und ist schon eingetragen.
+   Zuordnung fest und ist schon eingetragen. Steht die Nummer deines Zählers in
+   einer Entität, kannst du sie als **Zählernummer** mitgeben.
 
 > [!IMPORTANT]
 > Gib einen **Zählerstand** nur bei fortlaufenden Werten an, nicht
@@ -229,8 +230,8 @@ Diagnose herunterladen*. Sie enthalten weder Zugangsdaten noch Namen.
 ## Datenschutz
 
 Mit der Auswahl gehen Name, Hersteller, Modell und Seriennummer des Geräts und die
-Namen seiner Sensoren an HausMeter, damit du es dort erkennst. Messwerte folgen
-erst nach deiner Zulassung. Nicht gewählte Geräte erfährt HausMeter nicht. Die
+Namen seiner Sensoren an HausMeter, damit du es dort erkennst. Messwerte und die
+Zählernummer, falls du eine zugeordnet hast, folgen erst nach deiner Zulassung. Nicht gewählte Geräte erfährt HausMeter nicht. Die
 Zugangsdaten sind Teil deiner Home-Assistant-Backups.
 
 ## Entfernen

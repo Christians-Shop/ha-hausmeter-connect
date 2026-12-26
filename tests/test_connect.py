@@ -32,7 +32,11 @@ from pytest_homeassistant_custom_component.components.diagnostics import (
 )
 
 from custom_components.hausmeter_connect.cloud import _Session
-from custom_components.hausmeter_connect.const import CONF_PORT, DOMAIN
+from custom_components.hausmeter_connect.const import (
+    CONF_METER_NUMBER,
+    CONF_PORT,
+    DOMAIN,
+)
 from custom_components.hausmeter_connect.pairing import Credentials
 from custom_components.hausmeter_connect.selection import resolve
 
@@ -327,6 +331,52 @@ async def test_child_device(
     (node,) = resolve(hass, [ConfigSubentry(**meter)]).nodes.values()  # type: ignore[arg-type]
     assert (node.key, node.name) == (f"ha.{child.id}", "Kanal 2")
     assert (node.manufacturer, node.product) == ("Muster", "Z1")
+
+
+async def test_meter_number(
+    hass: HomeAssistant,
+    broker: FakeBroker,
+    running: MockConfigEntry,
+    keys: dict[str, str],
+    house: House,
+    tick: Tick,
+) -> None:
+    """Die Nummer kommt nach, sobald sie da ist, und bleibt bei einem Ausfall."""
+    topic = f"node/{keys['meter']}/datapoints"
+    source = er.async_get(hass).async_get("sensor.bezug")
+    assert source is not None
+    number = er.async_get(hass).async_get_or_create(
+        "sensor",
+        "quelle",
+        "nummer",
+        suggested_object_id="nummer",
+        device_id=house.meter,
+        original_name="Geräte-ID",
+    )
+    meter = next(m for m in running.subentries.values() if m.title == "Stromzähler")
+    hass.config_entries.async_update_subentry(
+        running, meter, data={**meter.data, CONF_METER_NUMBER: number.id}
+    )
+    await hass.async_block_till_done()
+    broker.allow(keys["meter"])
+    first = (await broker.wait(lambda: broker.on(topic)))[-1]
+    assert not [point for point in first["datapoints"] if "value" in point]
+
+    hass.states.async_set("sensor.nummer", "1 ISK 00 0815")
+    await tick()
+    expected = {
+        "key": number.id,
+        "name": "Geräte-ID",
+        "obis": "1-0:0.0.9",
+        "type": "string",
+        "value": "1 ISK 00 0815",
+    }
+    await broker.wait(lambda: expected in broker.on(topic)[-1]["datapoints"])
+    count = len(broker.on(topic))
+    for state in ("unavailable", "x" * 65):
+        hass.states.async_set("sensor.nummer", state)
+        await tick()
+    assert len(broker.on(topic)) == count
 
 
 async def test_meter_changes_take_effect(

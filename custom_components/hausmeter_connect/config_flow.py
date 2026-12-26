@@ -46,6 +46,7 @@ from .const import (
     CONF_DEVICE,
     CONF_ENTITY,
     CONF_HOST,
+    CONF_METER_NUMBER,
     CONF_PASSWORD,
     CONF_PORT,
     CONF_SENSORS,
@@ -64,7 +65,9 @@ from .selection import (
     QUANTITIES,
     entry_name,
     fitting_roles,
+    is_meter_id,
     reported_role,
+    text_entries,
     usable_entries,
 )
 
@@ -234,6 +237,7 @@ class MeterSubentryFlow(ConfigSubentryFlow):
         self._type = ""
         # Bisherige Zuordnung, Rolle → Registry-ID.
         self._old: Mapping[str, str] = {}
+        self._old_number: str | None = None
 
     async def async_step_user(
         self, user_input: dict[str, Any] | None = None
@@ -327,6 +331,7 @@ class MeterSubentryFlow(ConfigSubentryFlow):
             if (entry := entities.get_entry(ident)) is not None
         }
         self._old = {role: entry.id for role, entry in found.items()}
+        self._old_number = data.get(CONF_METER_NUMBER)
         self._sensors = (
             usable_entries(self.hass, self._device_id)
             if self._device_id is not None
@@ -382,8 +387,12 @@ class MeterSubentryFlow(ConfigSubentryFlow):
     ) -> SubentryFlowResult:
         """Jedem Wert in HausMeter eine Entität zuordnen."""
         candidates = self._candidates(self._type)
+        texts = text_entries(self.hass, self._device_id) if self._device_id else []
+        numbers = {entry.id: entry.entity_id for entry in texts}
+        number: str | None = None
         errors: dict[str, str] = {}
         if user_input is None:
+            number = numbers.get(self._old_number or "")
             shown = {entry.id: entry.entity_id for entry in self._sensors}
             values = {
                 role: shown[ident]
@@ -398,9 +407,13 @@ class MeterSubentryFlow(ConfigSubentryFlow):
                     for entry in entries
                     if reported_role(entry) == role
                 }
+                number = next(
+                    (entry.entity_id for entry in texts if is_meter_id(entry)), None
+                )
         else:
             values = {**user_input, **user_input.get(SECTION_PHASES, {})}
             values.pop(SECTION_PHASES, None)
+            number = values.pop(CONF_METER_NUMBER, None)
             ids = {entry.entity_id: entry.id for entry in self._sensors}
             sensors = {role: ids[entity_id] for role, entity_id in values.items()}
             if not sensors:
@@ -408,7 +421,10 @@ class MeterSubentryFlow(ConfigSubentryFlow):
             elif len(set(sensors.values())) < len(sensors):
                 errors["base"] = "used_twice"
             else:
-                return self._save(sensors)
+                return self._save(
+                    sensors,
+                    next((key for key, val in numbers.items() if val == number), None),
+                )
 
         def fields(roles: Iterable[str]) -> dict[Any, Any]:
             return {
@@ -423,6 +439,12 @@ class MeterSubentryFlow(ConfigSubentryFlow):
             }
 
         schema = fields(role for role in candidates if role not in PHASES)
+        if numbers:
+            schema[
+                vol.Optional(CONF_METER_NUMBER, description={"suggested_value": number})
+            ] = EntitySelector(
+                EntitySelectorConfig(include_entities=list(numbers.values()))
+            )
         if phases := [role for role in candidates if role in PHASES]:
             schema[vol.Required(SECTION_PHASES)] = section(
                 vol.Schema(fields(phases)),
@@ -437,7 +459,7 @@ class MeterSubentryFlow(ConfigSubentryFlow):
         )
 
     @callback
-    def _save(self, sensors: dict[str, str]) -> SubentryFlowResult:
+    def _save(self, sensors: dict[str, str], number: str | None) -> SubentryFlowResult:
         """Lege den Zähler an oder ändere ihn."""
         entities = er.async_get(self.hass).entities
         for role, ident in self._old.items():
@@ -449,6 +471,7 @@ class MeterSubentryFlow(ConfigSubentryFlow):
             CONF_DEVICE: self._device_id,
             CONF_TYPE: self._type,
             CONF_SENSORS: sensors,
+            CONF_METER_NUMBER: number,
         }
         if self.source == SOURCE_RECONFIGURE:
             return self.async_update_and_abort(

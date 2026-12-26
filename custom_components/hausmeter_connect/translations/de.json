@@ -71,7 +71,11 @@
             "energy_export_total": "Einspeisung gesamt (Zählerstand)",
             "power_total": "Leistung gesamt",
             "heat_energy": "Wärmemenge (Zählerstand)",
-            "heat_power": "Wärmeleistung"
+            "heat_power": "Wärmeleistung",
+            "meter_number": "Zählernummer (freiwillig)"
+          },
+          "data_description": {
+            "meter_number": "Die Entität, in der die Nummer deines Zählers steht. HausMeter zeigt sie dir beim Anlegen des Zählers an."
           },
           "sections": {
             "phases": {

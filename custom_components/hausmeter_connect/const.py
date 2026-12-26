@@ -26,6 +26,7 @@ CONF_SITE_NAME: Final = "site_name"
 SUBENTRY_METER: Final = "meter"
 CONF_DEVICE: Final = "device"
 CONF_ENTITY: Final = "entity"
+CONF_METER_NUMBER: Final = "meter_number"
 CONF_SENSORS: Final = "sensors"
 CONF_TYPE: Final = "type"
 

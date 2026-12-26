@@ -87,6 +87,7 @@ class HausMeterCoordinator:
         self._credentials = credentials_from(entry.data)
         self._signal = f"{DOMAIN}_{entry.entry_id}"
         self._guard = protocol.CounterGuard()
+        self._numbers: dict[str, str] = {}
         self._sending = asyncio.Lock()
         self._task: asyncio.Task[None] | None = None
         self._buffer = Buffer(buffer_path(hass))
@@ -187,7 +188,9 @@ class HausMeterCoordinator:
     async def _async_refresh_selection(self) -> None:
         """Lies die Wahl neu und melde geänderte Geräte."""
         old = self.selection
-        self.selection = resolve(self.hass, self.entry.subentries.values())
+        self.selection = resolve(
+            self.hass, self.entry.subentries.values(), self._numbers
+        )
         self._async_update_issue()
         if self.selection.nodes != old.nodes:
             await self._cloud.set_nodes(self.selection.nodes)
@@ -214,6 +217,8 @@ class HausMeterCoordinator:
         # Während des Starts fehlen Werte nur, weil andere Integrationen noch laden.
         if self.hass.state is not CoreState.running or ts < CLOCK_VALID_FROM:
             return
+        # Eine Zählernummer kommt oft erst nach dem Start; dann muss sie in den Katalog.
+        await self._async_refresh_selection()
         values: dict[str, dict[str, float]] = {key: {} for key in self.selection.nodes}
         for point in self.selection.points:
             if (value := read(self.hass, point)) is None:

@@ -71,7 +71,11 @@
             "energy_export_total": "Total export (meter reading)",
             "power_total": "Total power",
             "heat_energy": "Heat energy (meter reading)",
-            "heat_power": "Heat power"
+            "heat_power": "Heat power",
+            "meter_number": "Meter number (optional)"
+          },
+          "data_description": {
+            "meter_number": "The entity that holds the number of your meter. HausMeter shows it to you when you create the meter."
           },
           "sections": {
             "phases": {

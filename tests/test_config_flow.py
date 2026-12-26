@@ -20,6 +20,7 @@ from custom_components.hausmeter_connect.const import (
     CONF_BASE_TOPIC,
     CONF_DEVICE,
     CONF_ENTITY,
+    CONF_METER_NUMBER,
     CONF_PASSWORD,
     CONF_SENSORS,
     CONF_TYPE,
@@ -295,6 +296,7 @@ async def test_add_and_edit_meter(
         CONF_DEVICE: house.meter,
         CONF_TYPE: "electricity",
         CONF_SENSORS: {"energy_import_total": bezug},
+        CONF_METER_NUMBER: None,
     }
 
     result = await empty.start_subentry_reconfigure_flow(hass, meter.subentry_id)
@@ -366,13 +368,39 @@ async def test_reading_head(hass: HomeAssistant, empty: MockConfigEntry) -> None
     result = await _add(hass, empty, {CONF_DEVICE: device.id})
     assert _types(result) == ("electricity", ["electricity"])
     # Einspeisung nach Tarif kennt HausMeter nicht, sie steht nirgends zur Wahl.
-    assert _fields(await _type(hass, result, "electricity")) == {
+    number = er.async_get(hass).async_get_or_create(
+        "sensor",
+        "hausmeter",
+        "kopf_ch0.1-0:0.0.9",
+        suggested_object_id="nummer",
+        device_id=device.id,
+        config_entry=source,
+    )
+    result = await _type(hass, result, "electricity")
+    assert _fields(result) == {
         "energy_export_total": (
             "sensor.energy_export_total",
             ["sensor.energy_export_total"],
         ),
         "power_total": ("sensor.power_total", ["sensor.power_total"]),
+        CONF_METER_NUMBER: ("sensor.nummer", ["sensor.nummer"]),
     }
+    configure = hass.config_entries.subentries.async_configure
+    assigned = {"power_total": "sensor.power_total"}
+    result = await configure(
+        result["flow_id"], {**assigned, CONF_METER_NUMBER: "sensor.nummer"}
+    )
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    (meter,) = empty.subentries.values()
+    assert meter.data[CONF_METER_NUMBER] == number.id
+
+    # Beim Bearbeiten steht sie wieder da und lässt sich wegnehmen.
+    result = await empty.start_subentry_reconfigure_flow(hass, meter.subentry_id)
+    result = await _type(hass, result, "electricity")
+    assert _fields(result)[CONF_METER_NUMBER][0] == "sensor.nummer"
+    await configure(result["flow_id"], assigned)
+    (meter,) = empty.subentries.values()
+    assert meter.data[CONF_METER_NUMBER] is None
 
 
 async def test_type_names_reach_the_dialog(
@@ -435,7 +463,7 @@ def test_every_type_and_value_has_a_name(language: str) -> None:
     assert phases.keys() == set(PHASES)
     assert assign["data"].keys() | phases.keys() == {
         role for roles in METER_TYPES.values() for role in roles
-    }
+    } | {CONF_METER_NUMBER}
 
 
 async def test_add_refuses(

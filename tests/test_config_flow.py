@@ -306,6 +306,39 @@ async def test_heat_meter(hass: HomeAssistant, empty: MockConfigEntry) -> None:
     assert "heat_energy" in COUNTER_ROLES
 
 
+async def test_reading_head(hass: HomeAssistant, empty: MockConfigEntry) -> None:
+    """Ein HausMeter-Lesekopf sagt selbst, was er misst; anderes steht nicht da."""
+    source = MockConfigEntry(domain="hausmeter")
+    source.add_to_hass(hass)
+    device = dr.async_get(hass).async_get_or_create(
+        config_entry_id=source.entry_id, identifiers={("hausmeter", "1")}, name="Kopf"
+    )
+    for key, kind, state_class in (
+        ("energy_export_total", "energy", "total_increasing"),
+        ("energy_export_t1", "energy", "total_increasing"),
+        ("heat_energy", "energy", "total_increasing"),
+        ("heat_power", "power", "measurement"),
+    ):
+        er.async_get(hass).async_get_or_create(
+            "sensor",
+            "hausmeter",
+            key,
+            suggested_object_id=key,
+            device_id=device.id,
+            config_entry=source,
+            original_name=key,
+            original_device_class=kind,
+            translation_key=key,
+            capabilities={"state_class": state_class},
+        )
+    result = await _add(hass, empty, {CONF_DEVICE: device.id})
+    assert {name: options for name, (_, options) in _fields(result).items()} == {
+        "energy_export_total": ["skip", "none", "export"],
+        "heat_energy": ["skip", "none", "heat_energy"],
+        "heat_power": ["skip", "none", "heat_power"],
+    }
+
+
 async def test_sensor_without_device(
     hass: HomeAssistant, empty: MockConfigEntry, house: House
 ) -> None:

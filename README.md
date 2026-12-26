@@ -100,7 +100,8 @@ kannst du ihn jederzeit in der Liste.
 2. **Angeben, was jeder Sensor misst.** Gesendet wird nur, was du hier wählst, auch
    später hinzukommende Sensoren bleiben zuerst draußen. Home Assistant weiß nicht,
    ob ein Sensor Strom oder Wärme misst und ob ein Zählerstand Bezug oder
-   Einspeisung ist, und HausMeter Connect rät nicht. Mit **Senden, ohne Angabe**
+   Einspeisung ist, und HausMeter Connect rät nicht. Nur bei HausMeter-Leseköpfen
+   steht es fest, dort siehst du nur die passenden Angaben. Mit **Senden, ohne Angabe**
    kommt der Wert an, lässt sich in HausMeter aber nicht als Zähler führen.
 
 > [!IMPORTANT]

@@ -29,6 +29,10 @@ from homeassistant.util.unit_conversion import (
 from .const import CONF_DEVICE, CONF_SENSORS
 from .protocol import Datapoint, Node, node_key
 
+# Die Integration der HausMeter-Leseköpfe. Ihr `translation_key` ist die Rolle, die der
+# Lesekopf selbst meldet: Dort steht fest, was ein Sensor misst.
+READER_PLATFORM: Final = "hausmeter"
+
 # Senden, aber ohne Rolle.
 ROLE_NONE: Final = "none"
 
@@ -113,7 +117,16 @@ def quantity_of(entry: er.RegistryEntry) -> Quantity | None:
     """Messgröße eines Sensors, oder None, wenn HausMeter ihn nicht aufnimmt."""
     if entry.domain != SENSOR_DOMAIN or entry.disabled:
         return None
-    return QUANTITIES.get(entry.device_class or entry.original_device_class or "")
+    quantity = QUANTITIES.get(entry.device_class or entry.original_device_class or "")
+    if quantity is None or (known := _reported_role(entry)) is None:
+        return quantity
+    # Etwa Einspeisung nach Tarif: Dafür hat HausMeter keinen Platz.
+    return quantity if known in quantity.roles.values() else None
+
+
+def _reported_role(entry: er.RegistryEntry) -> str | None:
+    """Die Rolle, die ein HausMeter-Lesekopf zu seinem Sensor meldet."""
+    return entry.translation_key if entry.platform == READER_PLATFORM else None
 
 
 def role_choices(entry: er.RegistryEntry) -> list[str]:
@@ -122,7 +135,8 @@ def role_choices(entry: er.RegistryEntry) -> list[str]:
     state_class = (entry.capabilities or {}).get(ATTR_STATE_CLASS)
     if quantity is None or state_class not in quantity.state_classes:
         return []
-    return list(quantity.roles)
+    known = _reported_role(entry)
+    return [choice for choice, role in quantity.roles.items() if known in (None, role)]
 
 
 @callback

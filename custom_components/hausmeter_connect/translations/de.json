@@ -56,7 +56,7 @@
         },
         "type": {
           "title": "Typ in HausMeter",
-          "description": "Was ist „{name}“? Zur Wahl steht, was zu seinen Sensoren passt. Home Assistant unterscheidet das nicht.\n\nNimm für einen Wechselrichter mit Batterie „Wechselrichter“. „Speicher“ ist für eine Batterie, die ein eigenes Gerät ist. HausMeter übernimmt den Typ, wenn du das Gerät dort zulässt.",
+          "description": "Was ist „{name}“? Zur Wahl steht, was zu seinen Sensoren passt. Home Assistant unterscheidet das nicht immer, prüfe deshalb die Vorauswahl.\n\nNimm für einen Wechselrichter mit Batterie „Wechselrichter“. „Speicher“ ist für eine Batterie, die ein eigenes Gerät ist. HausMeter übernimmt den Typ, wenn du das Gerät dort zulässt.",
           "data": {
             "type": "Typ"
           }
@@ -72,6 +72,7 @@
             "power_total": "Leistung gesamt",
             "heat_energy": "Wärmemenge (Zählerstand)",
             "heat_power": "Wärmeleistung",
+            "gas_volume": "Welcher Sensor zeigt den Zählerstand?",
             "meter_number": "Zählernummer (freiwillig)",
             "battery_soc": "Ladezustand",
             "battery_power": "Batterieleistung (ein Sensor)",
@@ -82,6 +83,7 @@
             "battery_energy_discharged": "Entladen gesamt (Zählerstand)"
           },
           "data_description": {
+            "gas_volume": "Nimm den Sensor, dessen Wert mit der Anzeige an deinem Gaszähler übereinstimmt. HausMeter rechnet selbst in kWh um. Passt keiner, schließe den Dialog und suche deinen Sensor beim Hinzufügen unter „Sensor ohne Gerät“.",
             "meter_number": "Die Entität, in der die Nummer deines Zählers steht. HausMeter zeigt sie dir beim Anlegen des Zählers an.",
             "battery_charge_power": "Nur wenn Laden und Entladen in zwei Sensoren stehen, beide mit positiven Werten."
           },
@@ -137,7 +139,7 @@
       "error": {
         "choose_one": "Wähle entweder ein Gerät oder einen Sensor.",
         "no_unique_id": "Dieser Sensor hat keine eindeutige Kennung. Sein Verlauf bräche beim Umbenennen ab. Gib ihm in seiner Konfiguration eine „unique_id“.",
-        "no_sensors": "Hier gibt es keinen aktiven Sensor für Energie, Leistung, Spannung oder Strom.",
+        "no_sensors": "Hier gibt es keinen passenden Sensor. HausMeter braucht Energie, Leistung, Spannung, Strom oder Gas. Energie und Gas müssen fortlaufend zählen, Gas in m³, l oder ft³.",
         "already_configured": "Diesen Zähler gibt es schon. Du kannst ihn in der Liste bearbeiten.",
         "nothing_selected": "Ordne mindestens einem Wert eine Entität zu.",
         "used_twice": "Jede Entität lässt sich nur einem Wert zuordnen.",
@@ -156,6 +158,7 @@
       "options": {
         "electricity": "Stromzähler",
         "heat": "Wärmemengenzähler",
+        "gas": "Gaszähler",
         "inverter": "Wechselrichter",
         "storage": "Speicher"
       }

@@ -6,9 +6,10 @@
 [![Tests](https://img.shields.io/github/actions/workflow/status/Christians-Shop/ha-hausmeter-connect/tests.yml?branch=main&label=Tests&logo=github)](https://github.com/Christians-Shop/ha-hausmeter-connect/actions/workflows/tests.yml)
 
 **HausMeter Connect** bringt deine Zähler aus Home Assistant in die
-[HausMeter Cloud](https://app.hausmeter.de): Stromzähler, Zwischenstecker,
-Wechselrichter, Wallboxen und alles andere, was Home Assistant als Energie,
-Leistung, Spannung oder Strom kennt. Du wählst aus, was HausMeter bekommt.
+[HausMeter Cloud](https://app.hausmeter.de): Stromzähler, Gaszähler,
+Zwischenstecker, Wechselrichter, Wallboxen und alles andere, was Home Assistant
+als Energie, Gas, Leistung, Spannung oder Strom kennt. Du wählst aus, was
+HausMeter bekommt.
 
 **Nicht verwechseln:** [HausMeter](https://github.com/Christians-Shop/ha-hausmeter)
 holt die Werte der HausMeter-Leseköpfe *in* Home Assistant. HausMeter Connect
@@ -38,6 +39,7 @@ geht den umgekehrten Weg, von Home Assistant in die Cloud.
 | Geräteklasse | Zustandsklasse | Rolle in HausMeter |
 |---|---|---|
 | Energie | `total`, `total_increasing` | Strom: Bezug (gesamt, Tarif 1, Tarif 2), Einspeisung gesamt. Wärme: Wärmemenge. PV-Ertrag, geladen, entladen, Netzseite |
+| Gas | `total`, `total_increasing` | Zählerstand eines Gaszählers, in m³, l, ft³ oder CCF |
 | Leistung | `measurement` | Strom: Gesamt, Phase L1, L2, L3. Wärme: Wärmeleistung. PV, Batterie, Netzseite |
 | Ladezustand (Batterie) | `measurement` | Ladezustand eines Speichers oder Wechselrichters |
 | Spannung | `measurement` | Phase L1, L2, L3 |
@@ -47,7 +49,7 @@ Einheiten rechnet die Integration selbst um. Der Sensor braucht eine **eindeutig
 Kennung** (`unique_id`). Sensoren aus Integrationen haben sie, bei selbst
 geschriebenen Vorlagen trägst du sie nach.
 
-**Nicht unterstützt:** Temperatur, Wasser, Gas und Sensoren, die nur
+**Nicht unterstützt:** Temperatur, Wasser, Gas in kWh und Sensoren, die nur
 Text liefern.
 
 ### evcc
@@ -95,14 +97,24 @@ kannst du ihn jederzeit in der Liste.
 
 1. **Gerät wählen**, oder einen einzelnen Sensor, der zu keinem Gerät gehört.
    Kanäle, die Home Assistant als eigenes Gerät führt, wählst du einzeln.
-2. **Typ in HausMeter wählen:** Stromzähler, Wärmemengenzähler, Wechselrichter oder
-   Speicher. Home Assistant unterscheidet das nicht. HausMeter übernimmt den Typ,
-   wenn du das Gerät dort zulässt.
+2. **Typ in HausMeter wählen:** Stromzähler, Wärmemengenzähler, Gaszähler,
+   Wechselrichter oder Speicher. Home Assistant unterscheidet das nicht immer.
+   HausMeter übernimmt den Typ, wenn du das Gerät dort zulässt.
 3. **Entitäten zuordnen:** Für jeden Wert in HausMeter wählst du die passende
    Entität. Was leer bleibt, wird nicht gesendet, auch später hinzukommende Sensoren
    nicht. HausMeter Connect rät nicht; nur bei HausMeter-Leseköpfen steht die
    Zuordnung fest und ist schon eingetragen. Steht die Nummer deines Zählers in
    einer Entität, kannst du sie als **Zählernummer** mitgeben.
+
+### Gaszähler
+
+- Wähle den Sensor mit dem **Zählerstand**. Der Dialog zeigt neben jedem Gassensor
+  seinen aktuellen Wert. Richtig ist der, der mit der Anzeige am Zähler übereinstimmt.
+- In **kWh** rechnet HausMeter selbst um. Einen Sensor, der Gas schon in kWh meldet,
+  bietet der Dialog deshalb nicht als Gaszähler an.
+- Fehlt dein Sensor, prüfe in Home Assistant Geräteklasse (`gas`), Zustandsklasse
+  (`total_increasing`) und Einheit, bei selbst angelegten Vorlagen in deren
+  Einstellungen.
 
 ### Wechselrichter und Speicher
 
@@ -140,6 +152,8 @@ Aktionen stellt sie nicht bereit.
   über einen Neustart, und liefert mit den echten Messzeiten nach.
 - Ein Sensor ohne Wert ergibt eine **Lücke**. Es wird nichts wiederholt, geschätzt
   oder durch null ersetzt.
+- Steht ein Zähler still, geht sein Stand unverändert weiter hinaus: nichts verbraucht
+  ist keine Lücke.
 - Ein Zählerstand von null wird nicht gesendet, ein gefallener erst, wenn er sich
   dreimal bestätigt hat.
 

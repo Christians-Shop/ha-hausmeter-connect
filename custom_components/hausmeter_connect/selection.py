@@ -18,6 +18,7 @@ from homeassistant.const import (
     ATTR_UNIT_OF_MEASUREMENT,
     STATE_UNAVAILABLE,
     STATE_UNKNOWN,
+    UnitOfVolume,
 )
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
@@ -29,6 +30,7 @@ from homeassistant.util.unit_conversion import (
     EnergyConverter,
     PowerConverter,
     UnitlessRatioConverter,
+    VolumeConverter,
 )
 
 from .const import (
@@ -100,6 +102,7 @@ METER_TYPES: Final[Mapping[str, tuple[str, ...]]] = {
         *PHASES,
     ),
     "heat": ("heat_energy", "heat_power"),
+    "gas": ("gas_volume",),
     "inverter": (*PV_FIELDS, *BATTERY_FIELDS, *AC_FIELDS),
     "storage": BATTERY_FIELDS,
 }
@@ -110,6 +113,9 @@ SECTIONS: Final[Mapping[str, Mapping[str, tuple[str, ...]]]] = {
     "electricity": {"phases": PHASES},
     "inverter": {"pv": PV_FIELDS, "battery": BATTERY_FIELDS, "ac": AC_FIELDS},
 }
+
+# Einheiten, die Home Assistant anders schreibt als die Cloud; ein Anteil hat keine.
+HA_UNITS: Final[Mapping[str, str | None]] = {"ratio": None, "l": UnitOfVolume.LITERS}
 
 _TOTAL = (SensorStateClass.TOTAL, SensorStateClass.TOTAL_INCREASING)
 _NOW = (SensorStateClass.MEASUREMENT,)
@@ -172,6 +178,9 @@ QUANTITIES: Final[Mapping[str, Quantity]] = {
         _NOW,
         ("current_l1", "current_l2", "current_l3"),
     ),
+    # Immer der Zählerstand in Litern. In Energie rechnet HausMeter um, denn Brennwert
+    # und Zustandszahl kennt Home Assistant nicht.
+    SensorDeviceClass.GAS: Quantity("l", VolumeConverter, _TOTAL, ("gas_volume",)),
     # Ein Ladezustand allein macht noch keinen Zähler: Den hat auch jedes Telefon.
     SensorDeviceClass.BATTERY: Quantity(
         "ratio", UnitlessRatioConverter, _NOW, ("battery_soc",)
@@ -223,6 +232,12 @@ def fitting_roles(entry: er.RegistryEntry) -> tuple[str, ...]:
     quantity = quantity_of(entry)
     state_class = (entry.capabilities or {}).get(ATTR_STATE_CLASS)
     if quantity is None or state_class not in quantity.state_classes:
+        return ()
+    if (
+        "gas_volume" in quantity.roles
+        and entry.unit_of_measurement not in quantity.converter.VALID_UNITS
+    ):
+        # Manche Vorlage nennt sich Gas und meldet schon kWh.
         return ()
     known = reported_role(entry)
     return tuple(role for role in quantity.roles if known in (None, role))
@@ -419,6 +434,24 @@ def _contract_points(
 
 
 @callback
+def current_value(hass: HomeAssistant, entry: er.RegistryEntry) -> str:
+    """Aktueller Wert zum Vergleich mit der Anzeige am Zähler."""
+    state = hass.states.get(entry.entity_id)
+    german = hass.config.language.startswith("de")
+    try:
+        value = float(state.state) if state is not None else math.nan
+    except ValueError:
+        value = math.nan
+    if state is None or not math.isfinite(value):
+        return "gerade kein Wert" if german else "no value right now"
+    text = f"{value:.3f}"
+    if german:
+        # Auf Deutsch läse sich „8412.370“ als acht Millionen.
+        text = text.replace(".", ",")
+    return f"{text} {state.attributes.get(ATTR_UNIT_OF_MEASUREMENT, '')}".rstrip()
+
+
+@callback
 def read(hass: HomeAssistant, point: Point) -> float | None:
     """Aktueller Wert in der Einheit der Cloud, oder None, wenn es keinen gibt.
 
@@ -434,8 +467,7 @@ def read(hass: HomeAssistant, point: Point) -> float | None:
             total += sign * point.quantity.converter.convert(
                 float(state.state),
                 state.attributes.get(ATTR_UNIT_OF_MEASUREMENT),
-                # Ein Anteil hat in Home Assistant keine Einheit.
-                None if unit == "ratio" else unit,
+                HA_UNITS.get(unit, unit),
             )
         except ValueError, HomeAssistantError:
             return None

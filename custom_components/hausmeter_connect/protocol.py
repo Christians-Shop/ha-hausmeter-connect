@@ -41,6 +41,7 @@ COUNTER_ROLES: Final = frozenset(
         "energy_import_t2",
         "energy_export_total",
         "heat_energy",
+        "gas_volume",
     }
 )
 

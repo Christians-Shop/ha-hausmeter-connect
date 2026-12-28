@@ -32,6 +32,7 @@ from homeassistant.helpers.selector import (
     EntityFilterSelectorConfig,
     EntitySelector,
     EntitySelectorConfig,
+    SelectOptionDict,
     SelectSelector,
     SelectSelectorConfig,
     SelectSelectorMode,
@@ -67,6 +68,7 @@ from .selection import (
     NODE_TYPES,
     SECTIONS,
     SPLIT_POWER,
+    current_value,
     entry_name,
     fitting_roles,
     is_meter_id,
@@ -360,6 +362,10 @@ class MeterSubentryFlow(ConfigSubentryFlow):
         chosen = self._type if self._type in types else None
         if chosen is None and len(types) == 1:
             chosen = types[0]
+        elif chosen is None and "gas" in types:
+            # Gas misst nur ein Gaszähler. Ohne Vorschlag wählt Home Assistant die erste
+            # Zeile vor, und die Energie in kWh daneben ginge als Strom hinaus.
+            chosen = "gas"
         return self.async_show_form(
             step_id="type",
             data_schema=self.add_suggested_values_to_schema(
@@ -394,6 +400,35 @@ class MeterSubentryFlow(ConfigSubentryFlow):
             if not any(v for k, v in fitting.items() if k != "battery_soc"):
                 return {}
         return {role: entries for role, entries in fitting.items() if entries}
+
+    @callback
+    def _entity_choice(
+        self, role: str, entries: list[er.RegistryEntry]
+    ) -> EntitySelector | SelectSelector:
+        """Auswahl der Entität für einen Wert.
+
+        Ein Gaszähler hat oft mehrere Gassensoren. Welcher der Zählerstand ist, zeigt
+        erst der Vergleich mit der Anzeige am Zähler, deshalb steht der Wert daneben.
+        """
+        if role != "gas_volume":
+            return EntitySelector(
+                EntitySelectorConfig(
+                    include_entities=[entry.entity_id for entry in entries]
+                )
+            )
+        return SelectSelector(
+            SelectSelectorConfig(
+                options=[
+                    SelectOptionDict(
+                        value=entry.entity_id,
+                        label=f"{entry_name(self.hass, entry)}: "
+                        f"{current_value(self.hass, entry)}",
+                    )
+                    for entry in entries
+                ],
+                mode=SelectSelectorMode.LIST,
+            )
+        )
 
     @staticmethod
     def _problem(
@@ -480,11 +515,7 @@ class MeterSubentryFlow(ConfigSubentryFlow):
                     vol.Optional(
                         role, description={"suggested_value": values.get(role)}
                     )
-                ] = EntitySelector(
-                    EntitySelectorConfig(
-                        include_entities=[entry.entity_id for entry in candidates[role]]
-                    )
-                )
+                ] = self._entity_choice(role, candidates[role])
                 if role in DIRECTIONS:
                     name = role + DIRECTION_SUFFIX
                     found[

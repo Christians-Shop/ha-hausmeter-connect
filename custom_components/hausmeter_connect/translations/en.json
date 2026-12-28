@@ -56,7 +56,7 @@
         },
         "type": {
           "title": "Type in HausMeter",
-          "description": "What is “{name}”? You can choose what fits its sensors. Home Assistant does not make this distinction.\n\nFor an inverter with a battery, choose “Inverter”. “Storage” is for a battery that is its own device. HausMeter takes over the type when you allow the device there.",
+          "description": "What is “{name}”? You can choose what fits its sensors. Home Assistant cannot always tell, so check the preselection.\n\nFor an inverter with a battery, choose “Inverter”. “Storage” is for a battery that is its own device. HausMeter takes over the type when you allow the device there.",
           "data": {
             "type": "Type"
           }
@@ -72,6 +72,7 @@
             "power_total": "Total power",
             "heat_energy": "Heat energy (meter reading)",
             "heat_power": "Heat power",
+            "gas_volume": "Which sensor shows the meter reading?",
             "meter_number": "Meter number (optional)",
             "battery_soc": "State of charge",
             "battery_power": "Battery power (one sensor)",
@@ -82,6 +83,7 @@
             "battery_energy_discharged": "Total discharged (meter reading)"
           },
           "data_description": {
+            "gas_volume": "Choose the sensor whose value matches the display on your gas meter. HausMeter converts it to kWh itself. If none matches, close this dialog and look for your sensor under “Sensor without a device” when adding a meter.",
             "meter_number": "The entity that holds the number of your meter. HausMeter shows it to you when you create the meter.",
             "battery_charge_power": "Only if charging and discharging are two sensors, both with positive values."
           },
@@ -137,7 +139,7 @@
       "error": {
         "choose_one": "Select either a device or a sensor.",
         "no_unique_id": "This sensor has no unique ID. Its history would break when renamed. Give it a “unique_id” in its configuration.",
-        "no_sensors": "There is no enabled sensor for energy, power, voltage or current here.",
+        "no_sensors": "There is no suitable sensor here. HausMeter needs energy, power, voltage, current or gas. Energy and gas must count up continuously, gas in m³, l or ft³.",
         "already_configured": "This meter already exists. You can edit it in the list.",
         "nothing_selected": "Assign an entity to at least one value.",
         "used_twice": "Each entity can only be assigned to one value.",
@@ -156,6 +158,7 @@
       "options": {
         "electricity": "Electricity meter",
         "heat": "Heat meter",
+        "gas": "Gas meter",
         "inverter": "Inverter",
         "storage": "Storage"
       }

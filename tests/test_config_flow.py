@@ -94,7 +94,7 @@ async def test_pair(hass: HomeAssistant, pairing: FakePairing) -> None:
         {
             "serialNumber": serial,
             "deviceType": "hausmeter_connect",
-            "firmwareVersion": "0.1.0",
+            "firmwareVersion": "0.2.0",
         }
     ]
     assert pairing.tokens == [POLL_TOKEN] * 3
@@ -277,7 +277,8 @@ async def test_add_and_edit_meter(
     configure = hass.config_entries.subentries.async_configure
     result = await _add(hass, empty, {CONF_DEVICE: house.meter})
     # Ob Strom oder Wärme, weiß Home Assistant nicht: Es gibt keinen Vorschlag.
-    assert _types(result) == (None, list(METER_TYPES))
+    # Ohne Gassensor steht auch kein Gaszähler zur Wahl.
+    assert _types(result) == (None, [t for t in METER_TYPES if t != "gas"])
     result = await _type(hass, result, "electricity")
     assert result["description_placeholders"] == {"name": "Stromzähler"}
     fields = _fields(result)
@@ -351,6 +352,121 @@ async def test_heat_meter(
     ]
     # Auch ein Wärmezählerstand läuft über den Schutz vor Rücksprüngen.
     assert "heat_energy" in COUNTER_ROLES
+
+
+@pytest.fixture
+def gas(hass: HomeAssistant, house: House) -> str:
+    """Ein Gaszähler mit zwei Gassensoren, dazu Durchfluss und eine Energie in kWh."""
+    source = MockConfigEntry(domain="gas")
+    source.add_to_hass(hass)
+    device = dr.async_get(hass).async_get_or_create(
+        config_entry_id=source.entry_id, identifiers={("gas", "1")}, name="Gaszähler"
+    )
+    for name, device_id, device_class, state_class, unit, value in (
+        ("Zählerstand", device.id, "gas", "total_increasing", "m³", 8412.37),
+        ("Gas-Volumen", device.id, "gas", "total_increasing", "m³", 0),
+        ("Momentan", device.id, "gas", "measurement", "m³", 1),
+        ("Gas in kWh", device.id, "gas", "total_increasing", "kWh", 88000),
+        ("Energie", device.id, "energy", "total_increasing", "kWh", 88000),
+        ("Vorlage", None, "gas", "total", "ft³", 100),
+    ):
+        entry = er.async_get(hass).async_get_or_create(
+            "sensor",
+            "gas",
+            name,
+            suggested_object_id=f"g_{name}",
+            config_entry=source,
+            device_id=device_id,
+            original_device_class=device_class,
+            original_name=name,
+            unit_of_measurement=unit,
+            capabilities={"state_class": state_class},
+        )
+        house.ids[entry.entity_id] = entry.id
+        house.set(entry.entity_id, value)
+    return device.id
+
+
+async def test_gas_meter(
+    hass: HomeAssistant, empty: MockConfigEntry, house: House, gas: str
+) -> None:
+    """Zur Wahl stehen nur Zählerstände in Volumen, jeder mit seinem Wert."""
+    hass.config.language = "de"
+    result = await _add(hass, empty, {CONF_DEVICE: gas})
+    # Die Energie in kWh passte auch zu einem Stromzähler; vorgeschlagen ist Gas.
+    chosen, types = _types(result)
+    assert chosen == "gas"
+    assert "electricity" in types
+    result = await _type(hass, result, "gas")
+    assert _fields(result) == {
+        "gas_volume": (
+            None,
+            [
+                {"value": "sensor.g_gas_volumen", "label": "Gas-Volumen: 0,000 m³"},
+                {"value": "sensor.g_zahlerstand", "label": "Zählerstand: 8412,370 m³"},
+            ],
+        )
+    }
+    configure = hass.config_entries.subentries.async_configure
+    result = await configure(result["flow_id"], {})
+    assert result["errors"] == {"base": "nothing_selected"}
+    result = await configure(result["flow_id"], {"gas_volume": "sensor.g_zahlerstand"})
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    (node,) = resolve(hass, empty.subentries.values()).nodes.values()
+    ident = house.ids["sensor.g_zahlerstand"]
+    # Ein Einheitencode daneben machte die Einheit für HausMeter undeutbar.
+    assert json.loads(datapoints(node))["datapoints"] == [
+        {"key": ident, "name": "Zählerstand", "unit": "l", "role": "gas_volume"}
+    ]
+    assert "gas_volume" in COUNTER_ROLES
+    for value, unit, litres in (
+        (8412.37, "m³", 8412370),
+        (8412370, "L", 8412370),
+        (100, "ft³", 2831.685),
+        (1, "CCF", 2831.685),
+        (88000, "kWh", None),
+        ("unavailable", "m³", None),
+        ("unknown", "m³", None),
+    ):
+        house.set("sensor.g_zahlerstand", value, unit)
+        assert _values(hass, empty) == {ident: litres}
+
+    # Beim Bearbeiten steht die Wahl wieder da, auch ohne aktuellen Wert.
+    (meter,) = empty.subentries.values()
+    result = await empty.start_subentry_reconfigure_flow(hass, meter.subentry_id)
+    assert _types(result)[0] == "gas"
+    result = await _type(hass, result, "gas")
+    chosen, options = _fields(result)["gas_volume"]
+    assert chosen == "sensor.g_zahlerstand"
+    assert options[1]["label"] == "Zählerstand: gerade kein Wert"
+    hass.config.language = "en"
+    result = await empty.start_subentry_reconfigure_flow(hass, meter.subentry_id)
+    result = await _type(hass, result, "gas")
+    assert [option["label"] for option in _fields(result)["gas_volume"][1]] == [
+        "Gas-Volumen: 0.000 m³",
+        "Zählerstand: no value right now",
+    ]
+
+
+async def test_gas_sensor_without_device(
+    hass: HomeAssistant, empty: MockConfigEntry, house: House, gas: str
+) -> None:
+    """Eine Vorlage ohne Gerät ist wählbar, eine in kWh nicht."""
+    result = await _add(hass, empty, {CONF_ENTITY: "sensor.g_vorlage"})
+    assert _types(result) == ("gas", ["gas"])
+    result = await _type(hass, result, "gas")
+    assert _fields(result)["gas_volume"][1] == [
+        {"value": "sensor.g_vorlage", "label": "Vorlage: 100.000 ft³"}
+    ]
+    result = await hass.config_entries.subentries.async_configure(
+        result["flow_id"], {"gas_volume": "sensor.g_vorlage"}
+    )
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert _values(hass, empty) == {house.ids["sensor.g_vorlage"]: 2831.685}
+
+    er.async_get(hass).async_update_entity("sensor.g_gas_in_kwh", device_id=None)
+    result = await _add(hass, empty, {CONF_ENTITY: "sensor.g_gas_in_kwh"})
+    assert result["errors"] == {CONF_ENTITY: "no_sensors"}
 
 
 async def test_reading_head(hass: HomeAssistant, empty: MockConfigEntry) -> None:
@@ -427,6 +543,7 @@ async def test_type_names_reach_the_dialog(
     } == {
         "electricity": "Stromzähler",
         "heat": "Wärmemengenzähler",
+        "gas": "Gaszähler",
         "inverter": "Wechselrichter",
         "storage": "Speicher",
     }

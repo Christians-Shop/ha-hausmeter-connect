@@ -6,6 +6,7 @@ import asyncio
 from collections.abc import AsyncGenerator, Callable, Coroutine, Generator
 from datetime import datetime, timedelta
 import gc
+from types import MappingProxyType
 from typing import Any
 from unittest.mock import patch
 
@@ -35,6 +36,7 @@ from custom_components.hausmeter_connect.cloud import _Session
 from custom_components.hausmeter_connect.const import (
     CONF_METER_NUMBER,
     CONF_PORT,
+    CONF_TYPE,
     DOMAIN,
 )
 from custom_components.hausmeter_connect.pairing import Credentials
@@ -168,6 +170,53 @@ async def test_gap_stays_a_gap(
         {"v": 2, "ts": ts, "dp": {house.ids["sensor.bezug"]: 20000}}
     ]
     assert [msg["online"] for msg in broker.on(f"node/{meter}/status")] == [False, True]
+
+
+async def test_gas_reading(
+    hass: HomeAssistant,
+    entry: MockConfigEntry,
+    broker: FakeBroker,
+    house: House,
+    tick: Tick,
+) -> None:
+    """Stillstand wird weiter gemeldet, Ausfall ist eine Lücke, eine kurze Null auch."""
+    er.async_get(hass).async_update_entity(
+        "sensor.lose", device_class="gas", unit_of_measurement="m³"
+    )
+    ident = house.ids["sensor.lose"]
+    meter = house.meter_data("Gas", None, {"gas_volume": "sensor.lose"})
+    meter["data"] = {**meter["data"], CONF_TYPE: "gas"}
+    entry.add_to_hass(hass)
+    for subentry_id in list(entry.subentries):
+        hass.config_entries.async_remove_subentry(entry, subentry_id)
+    hass.config_entries.async_add_subentry(
+        entry, ConfigSubentry(**{**meter, "data": MappingProxyType(meter["data"])})
+    )
+    topic = f"node/ha.{ident}/telemetry"
+
+    async def send(*values: Any) -> list[float]:
+        """Ein Sendetakt je Stand; liefert, was davon ankam."""
+        before = len(broker.on(topic))
+        for value in values:
+            house.set("sensor.lose", value, "m³")
+            await tick()
+        return [message["dp"][ident] for message in broker.on(topic)[before:]]
+
+    async def start() -> None:
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await broker.wait(lambda: entry.runtime_data.state.ready)
+        broker.allow(f"ha.{ident}")
+        await broker.wait(lambda: entry.runtime_data.sending)
+
+    await start()
+    assert await send(8412.37, 8412.37, 8412.37) == [8412370] * 3
+    assert await send("unavailable", "unknown", 8412.37) == [8412370]
+    assert await send(0, 0, 0, 0, 8412.38) == [8412380]
+    # Nach einem Neustart ist kein früherer Stand bekannt; null geht trotzdem nicht.
+    await hass.config_entries.async_unload(entry.entry_id)
+    await start()
+    assert await send(0, 0, 0, 0, 8412.38) == [8412380]
+    await hass.config_entries.async_unload(entry.entry_id)
 
 
 async def test_buffer_and_backfill(

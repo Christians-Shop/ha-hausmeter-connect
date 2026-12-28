@@ -95,16 +95,21 @@ Unter *Einstellungen → Geräte & Dienste → HausMeter Connect* steht jeder Z�
 einzeln. Mit **Zähler hinzufügen** kommt einer dazu, bearbeiten und entfernen
 kannst du ihn jederzeit in der Liste.
 
-1. **Gerät wählen**, oder einen einzelnen Sensor, der zu keinem Gerät gehört.
+1. **Gerät wählen**, oder mit einem **eigenen Namen** selbst eines anlegen. Das ist
+   richtig, wenn es in Home Assistant kein passendes Gerät gibt, etwa bei selbst
+   angelegten Vorlagen, oder wenn die Werte auf mehrere Geräte verteilt sind.
    Kanäle, die Home Assistant als eigenes Gerät führt, wählst du einzeln.
 2. **Typ in HausMeter wählen:** Stromzähler, Wärmemengenzähler, Gaszähler,
    Wechselrichter oder Speicher. Home Assistant unterscheidet das nicht immer.
    HausMeter übernimmt den Typ, wenn du das Gerät dort zulässt.
 3. **Entitäten zuordnen:** Für jeden Wert in HausMeter wählst du die passende
-   Entität. Was leer bleibt, wird nicht gesendet, auch später hinzukommende Sensoren
-   nicht. HausMeter Connect rät nicht; nur bei HausMeter-Leseköpfen steht die
-   Zuordnung fest und ist schon eingetragen. Steht die Nummer deines Zählers in
-   einer Entität, kannst du sie als **Zählernummer** mitgeben.
+   Entität. Bei einem Gerät stehen dessen Sensoren zur Wahl, bei einem eigenen Namen
+   alle passenden mit eindeutiger Kennung (`unique_id`). Eine Entität, die schon zu
+   einem anderen Zähler gehört, lehnt der Dialog dann ab. Was leer bleibt, wird
+   nicht gesendet, auch später hinzukommende Sensoren nicht. HausMeter Connect rät
+   nicht; nur wenn du einen HausMeter-Lesekopf als Gerät wählst, ist die Zuordnung
+   schon eingetragen. Steht bei einem Gerät die Nummer deines Zählers in einer
+   Entität, kannst du sie als **Zählernummer** mitgeben.
 
 ### Gaszähler
 
@@ -125,7 +130,8 @@ kannst du ihn jederzeit in der Liste.
 - **Vorzeichen:** Hersteller melden Leistung verschieden. Bei Batterie und Netzseite
   gibst du deshalb an, was ein positiver Wert bedeutet. Stehen Laden und Entladen in
   zwei Sensoren, wählst du beide. Die PV-Leistung muss bei Erzeugung positiv sein.
-- Alle Werte müssen zum selben Gerät in Home Assistant gehören.
+- Sind die Werte in Home Assistant auf mehrere Geräte verteilt, lege den Zähler mit
+  einem eigenen Namen an.
 
 > [!IMPORTANT]
 > Gib einen **Zählerstand** nur bei fortlaufenden Werten an, nicht
@@ -186,6 +192,8 @@ mode: single
   ein Gerät, das schon das HausMeter Gateway liest.
 - Entfernst du ein Gerät aus Home Assistant und fügst es wieder hinzu, kann es für
   HausMeter ein neues Gerät sein. Umbenennen ist unbedenklich.
+- Löschst du einen Zähler mit eigenem Namen und legst ihn wieder an, ist er für
+  HausMeter immer ein neues Gerät. Bearbeite ihn stattdessen.
 - Ein aus einem Backup kopiertes zweites Home Assistant meldet sich mit derselben
   Kennung. Entferne HausMeter Connect dort.
 

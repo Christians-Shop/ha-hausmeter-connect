@@ -22,12 +22,12 @@ CONF_BASE_TOPIC: Final = "base_topic"
 CONF_SITE_NAME: Final = "site_name"
 
 # Ein Untereintrag je Zähler. Gerät als Geräte-ID, Sensoren als Rolle → Registry-ID;
-# beide Kennungen überstehen eine Umbenennung.
+# beide Kennungen überstehen eine Umbenennung. Ohne Gerät trägt er einen eigenen Namen.
 SUBENTRY_METER: Final = "meter"
 CONF_DEVICE: Final = "device"
-CONF_ENTITY: Final = "entity"
 CONF_POSITIVE: Final = "positive"
 CONF_METER_NUMBER: Final = "meter_number"
+CONF_NAME: Final = "name"
 CONF_SENSORS: Final = "sensors"
 CONF_TYPE: Final = "type"
 

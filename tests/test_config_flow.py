@@ -20,8 +20,8 @@ from custom_components.hausmeter_connect import selection
 from custom_components.hausmeter_connect.const import (
     CONF_BASE_TOPIC,
     CONF_DEVICE,
-    CONF_ENTITY,
     CONF_METER_NUMBER,
+    CONF_NAME,
     CONF_PASSWORD,
     CONF_POSITIVE,
     CONF_SENSORS,
@@ -94,7 +94,7 @@ async def test_pair(hass: HomeAssistant, pairing: FakePairing) -> None:
         {
             "serialNumber": serial,
             "deviceType": "hausmeter_connect",
-            "firmwareVersion": "0.2.0",
+            "firmwareVersion": "0.3.0",
         }
     ]
     assert pairing.tokens == [POLL_TOKEN] * 3
@@ -222,7 +222,7 @@ async def test_pair_again(
 async def _add(
     hass: HomeAssistant, entry: MockConfigEntry, picked: dict[str, str]
 ) -> Result:
-    """Öffne „Zähler hinzufügen“ und wähle ein Gerät oder einen Sensor."""
+    """Öffne „Zähler hinzufügen“ und wähle ein Gerät oder einen eigenen Namen."""
     flows = hass.config_entries.subentries
     result = await flows.async_init(
         (entry.entry_id, SUBENTRY_METER), context={"source": SOURCE_USER}
@@ -451,22 +451,28 @@ async def test_gas_meter(
 async def test_gas_sensor_without_device(
     hass: HomeAssistant, empty: MockConfigEntry, house: House, gas: str
 ) -> None:
-    """Eine Vorlage ohne Gerät ist wählbar, eine in kWh nicht."""
-    result = await _add(hass, empty, {CONF_ENTITY: "sensor.g_vorlage"})
-    assert _types(result) == ("gas", ["gas"])
+    """Ein eigener Name bietet alle Gassensoren an, mit vollem Namen, ohne kWh."""
+    hass.states.async_set(
+        "sensor.g_zahlerstand",
+        "8412.37",
+        {"unit_of_measurement": "m³", "friendly_name": "Gaszähler Zählerstand"},
+    )
+    result = await _add(hass, empty, {CONF_NAME: "Gas Keller"})
+    # Was der Zähler misst, sagt sein Name nur dem Menschen.
+    assert _types(result) == (None, list(METER_TYPES))
     result = await _type(hass, result, "gas")
-    assert _fields(result)["gas_volume"][1] == [
-        {"value": "sensor.g_vorlage", "label": "Vorlage: 100.000 ft³"}
-    ]
+    labels = {o["value"]: o["label"] for o in _fields(result)["gas_volume"][1]}
+    assert labels.keys() == {
+        "sensor.g_gas_volumen",
+        "sensor.g_vorlage",
+        "sensor.g_zahlerstand",
+    }
+    assert labels["sensor.g_zahlerstand"] == "Gaszähler Zählerstand: 8412.370 m³"
     result = await hass.config_entries.subentries.async_configure(
         result["flow_id"], {"gas_volume": "sensor.g_vorlage"}
     )
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert _values(hass, empty) == {house.ids["sensor.g_vorlage"]: 2831.685}
-
-    er.async_get(hass).async_update_entity("sensor.g_gas_in_kwh", device_id=None)
-    result = await _add(hass, empty, {CONF_ENTITY: "sensor.g_gas_in_kwh"})
-    assert result["errors"] == {CONF_ENTITY: "no_sensors"}
 
 
 async def test_reading_head(hass: HomeAssistant, empty: MockConfigEntry) -> None:
@@ -549,29 +555,103 @@ async def test_type_names_reach_the_dialog(
     }
 
 
-async def test_sensor_without_device(
+async def test_own_name(
     hass: HomeAssistant, empty: MockConfigEntry, house: House
 ) -> None:
-    """Ein loser Sensor ist sein eigener Zähler, einer mit Gerät öffnet das Gerät."""
-    result = await _add(hass, empty, {CONF_ENTITY: "sensor.bezug"})
-    assert result["description_placeholders"] == {"name": "Stromzähler"}
-    result = await _add(hass, empty, {CONF_ENTITY: "sensor.lose"})
+    """Ein selbst benannter Zähler sammelt Sensoren aus dem ganzen Haus."""
+    configure = hass.config_entries.subentries.async_configure
+    result = await _add(hass, empty, {CONF_NAME: "  Werkstatt "})
     result = await _type(hass, result, "electricity")
-    result = await hass.config_entries.subentries.async_configure(
-        result["flow_id"], {"energy_export_total": "sensor.lose"}
+    assert result["description_placeholders"] == {"name": "Werkstatt"}
+    fields = _fields(result)
+    assert fields["energy_import_total"] == (None, ["sensor.bezug", "sensor.lose"])
+    assert fields["power_total"] == (None, ["sensor.ladeleistung", "sensor.leistung"])
+    result = await configure(
+        result["flow_id"],
+        {
+            "energy_import_total": "sensor.lose",
+            "power_total": "sensor.ladeleistung",
+            "phases": {},
+        },
     )
     assert result["type"] is FlowResultType.CREATE_ENTRY
     (meter,) = empty.subentries.values()
-    lose = house.ids["sensor.lose"]
-    assert (meter.title, meter.unique_id) == ("Lose", lose)
-    assert meter.data[CONF_SENSORS] == {"energy_export_total": lose}
-    result = await empty.start_subentry_reconfigure_flow(hass, meter.subentry_id)
-    result = await _type(hass, result, "electricity")
-    assert _fields(result)["energy_export_total"][0] == "sensor.lose"
+    assert (meter.title, meter.data[CONF_NAME]) == ("Werkstatt", "Werkstatt")
+    assert meter.data[CONF_DEVICE] is None
+    ((key, node),) = resolve(hass, empty.subentries.values()).nodes.items()
+    # Weder Name noch Sensor stecken in der Kennung.
+    assert key == f"ha.{meter.unique_id}"
+    assert meter.unique_id not in house.ids.values()
+    assert (node.name, node.manufacturer, len(node.datapoints)) == (
+        "Werkstatt",
+        None,
+        2,
+    )
 
+    # Umbenennen und Sensoren tauschen lassen die Kennung stehen.
     er.async_get(hass).async_remove("sensor.lose")
     result = await empty.start_subentry_reconfigure_flow(hass, meter.subentry_id)
+    assert result["step_id"] == "rename"
+    result = await configure(result["flow_id"], {CONF_NAME: " "})
+    assert result["errors"] == {CONF_NAME: "name_missing"}
+    result = await configure(result["flow_id"], {CONF_NAME: "Garage"})
+    result = await _type(hass, result, "electricity")
+    assert _fields(result)["power_total"][0] == "sensor.ladeleistung"
+    result = await configure(
+        result["flow_id"],
+        {
+            "energy_import_total": "sensor.bezug",
+            "power_total": "sensor.ladeleistung",
+            "phases": {},
+        },
+    )
+    assert result["reason"] == "reconfigure_successful"
+    ((renamed, node),) = resolve(hass, empty.subentries.values()).nodes.items()
+    assert (renamed, node.name) == (key, "Garage")
+    assert [meter.title for meter in empty.subentries.values()] == ["Garage"]
+
+
+async def test_own_name_refuses_used_sensors(
+    hass: HomeAssistant, entry: MockConfigEntry
+) -> None:
+    """Was schon zu einem anderen Zähler gehört, würde doppelt gezählt."""
+    entry.add_to_hass(hass)
+    result = await _add(hass, entry, {CONF_NAME: "Doppelt"})
+    result = await _type(hass, result, "electricity")
+    result = await hass.config_entries.subentries.async_configure(
+        result["flow_id"], {"power_total": "sensor.leistung", "phases": {}}
+    )
+    assert result["errors"] == {"base": "used_elsewhere"}
+    assert _fields(result)["power_total"][0] == "sensor.leistung"
+
+
+async def test_single_sensor_from_earlier_versions(
+    hass: HomeAssistant, entry: MockConfigEntry, house: House
+) -> None:
+    """Ein einzelner Sensor von früher behält seinen Verlauf und lässt sich ausbauen."""
+    entry.add_to_hass(hass)
+    lose = house.ids["sensor.lose"]
+    assert resolve(hass, entry.subentries.values()).nodes[f"ha.{lose}"].name == "Lose"
+    meter = next(m for m in entry.subentries.values() if m.unique_id == lose)
+    configure = hass.config_entries.subentries.async_configure
+    result = await entry.start_subentry_reconfigure_flow(hass, meter.subentry_id)
+    result = await configure(result["flow_id"], {CONF_NAME: "Werkstatt"})
+    result = await _type(hass, result, "electricity")
+    assert _fields(result)["energy_import_total"][0] == "sensor.lose"
+    result = await configure(
+        result["flow_id"], {"energy_import_total": "sensor.lose", "phases": {}}
+    )
+    assert result["reason"] == "reconfigure_successful"
+    node = resolve(hass, entry.subentries.values()).nodes[f"ha.{lose}"]
+    assert (node.name, node.datapoints[0].key) == ("Werkstatt", lose)
+
+    # Ohne jeden Sensor gibt es nichts zu bearbeiten.
+    for entity_id in house.ids:
+        er.async_get(hass).async_remove(entity_id)
+    result = await entry.start_subentry_reconfigure_flow(hass, meter.subentry_id)
     assert (result["type"], result["reason"]) == (FlowResultType.ABORT, "no_sensors")
+    result = await _add(hass, entry, {CONF_NAME: "Leer"})
+    assert result["errors"] == {"base": "no_sensors"}
 
 
 @pytest.fixture
@@ -805,18 +885,11 @@ async def test_add_refuses(
 ) -> None:
     """Was nicht geht, sagt das Formular am passenden Feld."""
     entry.add_to_hass(hass)
-    hass.states.async_set("sensor.yaml", "1", {"device_class": "energy"})
-    unsuitable = er.async_get(hass).async_get_or_create("sensor", "test", "text")
     for picked, errors in (
         ({}, {"base": "choose_one"}),
-        (
-            {CONF_DEVICE: house.meter, CONF_ENTITY: "sensor.lose"},
-            {"base": "choose_one"},
-        ),
-        ({CONF_ENTITY: "sensor.yaml"}, {CONF_ENTITY: "no_unique_id"}),
-        ({CONF_ENTITY: unsuitable.entity_id}, {CONF_ENTITY: "no_sensors"}),
+        ({CONF_NAME: " "}, {"base": "choose_one"}),
+        ({CONF_DEVICE: house.meter, CONF_NAME: "Zähler"}, {"base": "choose_one"}),
         ({CONF_DEVICE: house.meter}, {CONF_DEVICE: "already_configured"}),
-        ({CONF_ENTITY: "sensor.lose"}, {CONF_ENTITY: "already_configured"}),
     ):
         assert (await _add(hass, entry, picked))["errors"] == errors
     with patch(f"{MODULE}.config_flow.MAX_NODES", 3):

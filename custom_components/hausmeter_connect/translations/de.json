@@ -44,14 +44,21 @@
       "step": {
         "user": {
           "title": "Zähler hinzufügen",
-          "description": "Wähle ein Gerät aus Home Assistant. Danach wählst du den Typ und ordnest die Entitäten zu. Gesendet wird erst, wenn du den Zähler auch in HausMeter zugelassen hast.",
+          "description": "Wähle ein Gerät aus Home Assistant, oder lege mit einem eigenen Namen selbst eines an. Danach wählst du den Typ und ordnest die Entitäten zu. Gesendet wird erst, wenn du den Zähler auch in HausMeter zugelassen hast.",
           "data": {
             "device": "Gerät",
-            "entity": "Oder: Sensor ohne Gerät"
+            "name": "Oder: eigener Name"
           },
           "data_description": {
             "device": "Wähle keinen Lesekopf, der schon selbst mit HausMeter verbunden ist, er würde doppelt gezählt.",
-            "entity": "Nur für Sensoren, die zu keinem Gerät gehören, etwa selbst angelegte Vorlagen."
+            "name": "Wenn es kein passendes Gerät gibt, oder die Werte auf mehrere verteilt sind. Du wählst dann aus allen passenden Sensoren. Sensoren ohne eindeutige Kennung („unique_id“) erscheinen nicht."
+          }
+        },
+        "rename": {
+          "title": "Name des Zählers",
+          "description": "Unter diesem Namen meldet Home Assistant den Zähler an HausMeter. Der Verlauf bleibt beim Umbenennen erhalten.",
+          "data": {
+            "name": "Name"
           }
         },
         "type": {
@@ -83,7 +90,7 @@
             "battery_energy_discharged": "Entladen gesamt (Zählerstand)"
           },
           "data_description": {
-            "gas_volume": "Nimm den Sensor, dessen Wert mit der Anzeige an deinem Gaszähler übereinstimmt. HausMeter rechnet selbst in kWh um. Passt keiner, schließe den Dialog und suche deinen Sensor beim Hinzufügen unter „Sensor ohne Gerät“.",
+            "gas_volume": "Nimm den Sensor, dessen Wert mit der Anzeige an deinem Gaszähler übereinstimmt. HausMeter rechnet selbst in kWh um. Passt keiner, schließe den Dialog und lege den Zähler mit einem eigenen Namen an, dann stehen alle Gassensoren zur Wahl.",
             "meter_number": "Die Entität, in der die Nummer deines Zählers steht. HausMeter zeigt sie dir beim Anlegen des Zählers an.",
             "battery_charge_power": "Nur wenn Laden und Entladen in zwei Sensoren stehen, beide mit positiven Werten."
           },
@@ -137,15 +144,16 @@
         }
       },
       "error": {
-        "choose_one": "Wähle entweder ein Gerät oder einen Sensor.",
-        "no_unique_id": "Dieser Sensor hat keine eindeutige Kennung. Sein Verlauf bräche beim Umbenennen ab. Gib ihm in seiner Konfiguration eine „unique_id“.",
+        "choose_one": "Wähle entweder ein Gerät oder gib einen eigenen Namen ein.",
         "no_sensors": "Hier gibt es keinen passenden Sensor. HausMeter braucht Energie, Leistung, Spannung, Strom oder Gas. Energie und Gas müssen fortlaufend zählen, Gas in m³, l oder ft³.",
         "already_configured": "Diesen Zähler gibt es schon. Du kannst ihn in der Liste bearbeiten.",
         "nothing_selected": "Ordne mindestens einem Wert eine Entität zu.",
         "used_twice": "Jede Entität lässt sich nur einem Wert zuordnen.",
         "direction_missing": "Gib an, was ein positiver Wert der Leistung bedeutet. HausMeter Connect rät das nicht.",
         "power_twice": "Wähle für die Batterie entweder einen Sensor mit beiden Richtungen oder Lade- und Entladeleistung.",
-        "power_incomplete": "Zur Ladeleistung gehört die Entladeleistung, und umgekehrt. Wähle beide."
+        "power_incomplete": "Zur Ladeleistung gehört die Entladeleistung, und umgekehrt. Wähle beide.",
+        "name_missing": "Gib einen Namen ein.",
+        "used_elsewhere": "Eine dieser Entitäten gehört schon zu einem anderen Zähler. Sie würde doppelt gezählt."
       },
       "abort": {
         "too_many_meters": "HausMeter nimmt höchstens {limit} Zähler an.",

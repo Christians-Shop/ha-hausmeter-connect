@@ -6,6 +6,7 @@ import asyncio
 from collections.abc import Iterable, Mapping
 import logging
 from typing import Any
+from uuid import uuid4
 
 from homeassistant.config_entries import (
     SOURCE_REAUTH,
@@ -36,6 +37,7 @@ from homeassistant.helpers.selector import (
     SelectSelector,
     SelectSelectorConfig,
     SelectSelectorMode,
+    TextSelector,
 )
 from homeassistant.loader import async_get_integration
 import probatio as vol
@@ -45,9 +47,9 @@ from .const import (
     CONF_BASE_TOPIC,
     CONF_CLIENT_ID,
     CONF_DEVICE,
-    CONF_ENTITY,
     CONF_HOST,
     CONF_METER_NUMBER,
+    CONF_NAME,
     CONF_PASSWORD,
     CONF_PORT,
     CONF_POSITIVE,
@@ -234,11 +236,13 @@ class HausMeterConfigFlow(ConfigFlow, domain=DOMAIN):
 
 
 class MeterSubentryFlow(ConfigSubentryFlow):
-    """Ein Zähler: Gerät wählen, Typ wählen, Entitäten zuordnen."""
+    """Ein Zähler: Gerät wählen oder benennen, Typ wählen, Entitäten zuordnen."""
 
     def __init__(self) -> None:
         """Beginne ohne Auswahl."""
+        # Ohne Gerät hat der Mensch den Zähler selbst benannt und wählt aus allen Sensoren.
         self._device_id: str | None = None
+        self._name = ""
         self._sensors: list[er.RegistryEntry] = []
         self._type = ""
         # Bisherige Zuordnung, Rolle → Registry-ID.
@@ -250,7 +254,7 @@ class MeterSubentryFlow(ConfigSubentryFlow):
     async def async_step_user(
         self, user_input: dict[str, Any] | None = None
     ) -> SubentryFlowResult:
-        """Ein Gerät wählen, oder einen Sensor, der zu keinem gehört."""
+        """Ein Gerät wählen, oder eines mit eigenem Namen anlegen."""
         if len(self._get_entry().subentries) >= MAX_NODES:
             return self.async_abort(
                 reason="too_many_meters",
@@ -261,19 +265,16 @@ class MeterSubentryFlow(ConfigSubentryFlow):
             errors = self._pick(user_input)
             if not errors:
                 return await self.async_step_type()
-        classes = list(METER_CLASSES)
         schema = vol.Schema(
             {
                 vol.Optional(CONF_DEVICE): DeviceSelector(
                     DeviceSelectorConfig(
                         entity=EntityFilterSelectorConfig(
-                            domain="sensor", device_class=classes
+                            domain="sensor", device_class=list(METER_CLASSES)
                         )
                     )
                 ),
-                vol.Optional(CONF_ENTITY): EntitySelector(
-                    EntitySelectorConfig(domain="sensor", device_class=classes)
-                ),
+                vol.Optional(CONF_NAME): TextSelector(),
             }
         )
         return self.async_show_form(
@@ -287,40 +288,24 @@ class MeterSubentryFlow(ConfigSubentryFlow):
     def _pick(self, user_input: Mapping[str, Any]) -> dict[str, str]:
         """Übernimm die Wahl; liefert die Fehler des Formulars."""
         self._device_id = user_input.get(CONF_DEVICE)
-        entity_id: str | None = user_input.get(CONF_ENTITY)
-        if (self._device_id is None) == (entity_id is None):
+        self._name = user_input.get(CONF_NAME, "").strip()
+        if (self._device_id is None) == (not self._name):
             return {"base": "choose_one"}
-        field = CONF_DEVICE
-        if entity_id is not None:
-            field = CONF_ENTITY
-            if (found := er.async_get(self.hass).async_get(entity_id)) is None:
-                # Ohne eindeutige Kennung bräche der Verlauf beim Umbenennen.
-                return {field: "no_unique_id"}
-            self._device_id = found.device_id
-            self._sensors = [found] if fitting_roles(found) else []
-        if self._device_id is not None:
-            self._sensors = usable_entries(self.hass, self._device_id)
+        self._sensors = usable_entries(self.hass, self._device_id)
         if not self._sensors:
-            return {field: "no_sensors"}
-        if self._ident in {
+            return {CONF_DEVICE if self._device_id else "base": "no_sensors"}
+        if self._device_id in {
             meter.unique_id for meter in self._get_entry().subentries.values()
         }:
-            return {field: "already_configured"}
+            return {CONF_DEVICE: "already_configured"}
         return {}
 
     @property
-    def _ident(self) -> str:
-        """Woran der Verlauf in HausMeter hängt."""
-        return self._device_id or self._sensors[0].id
-
-    @property
     def _title(self) -> str:
-        """Name des Geräts, sonst des Sensors."""
-        device = (
-            dr.async_get(self.hass).async_get(self._device_id)
-            if self._device_id
-            else None
-        )
+        """Eigener Name, sonst der des Geräts."""
+        if self._device_id is None:
+            return self._name
+        device = dr.async_get(self.hass).async_get(self._device_id)
         name = device and (device.name_by_user or device.name)
         return name or entry_name(self.hass, self._sensors[0])
 
@@ -328,27 +313,46 @@ class MeterSubentryFlow(ConfigSubentryFlow):
         self, user_input: dict[str, Any] | None = None
     ) -> SubentryFlowResult:
         """Einen Zähler bearbeiten."""
-        data = self._get_reconfigure_subentry().data
+        meter = self._get_reconfigure_subentry()
+        data = meter.data
         entities = er.async_get(self.hass).entities
         self._device_id = data[CONF_DEVICE]
         self._type = data[CONF_TYPE]
         # Verschwundenes fällt hier heraus und ist nach dem Speichern bereinigt.
-        found = {
-            role: entry
+        self._old = {
+            role: ident
             for role, ident in data[CONF_SENSORS].items()
-            if (entry := entities.get_entry(ident)) is not None
+            if entities.get_entry(ident) is not None
         }
-        self._old = {role: entry.id for role, entry in found.items()}
         self._old_number = data.get(CONF_METER_NUMBER)
         self._old_positive = data.get(CONF_POSITIVE, {})
-        self._sensors = (
-            usable_entries(self.hass, self._device_id)
-            if self._device_id is not None
-            else [entry for entry in found.values() if fitting_roles(entry)]
-        )
+        self._sensors = usable_entries(self.hass, self._device_id)
         if not self._sensors:
             return self.async_abort(reason="no_sensors")
+        if self._device_id is None:
+            self._name = data.get(CONF_NAME) or meter.title
+            return await self.async_step_rename()
         return await self.async_step_type()
+
+    async def async_step_rename(
+        self, user_input: dict[str, Any] | None = None
+    ) -> SubentryFlowResult:
+        """Den eigenen Namen ändern; der Verlauf hängt nicht an ihm."""
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            if name := user_input[CONF_NAME].strip():
+                self._name = name
+                return await self.async_step_type()
+            errors[CONF_NAME] = "name_missing"
+        return self.async_show_form(
+            step_id="rename",
+            data_schema=self.add_suggested_values_to_schema(
+                vol.Schema({vol.Required(CONF_NAME): TextSelector()}),
+                {CONF_NAME: self._name},
+            ),
+            errors=errors,
+            last_step=False,
+        )
 
     async def async_step_type(
         self, user_input: dict[str, Any] | None = None
@@ -362,7 +366,7 @@ class MeterSubentryFlow(ConfigSubentryFlow):
         chosen = self._type if self._type in types else None
         if chosen is None and len(types) == 1:
             chosen = types[0]
-        elif chosen is None and "gas" in types:
+        elif chosen is None and self._device_id and "gas" in types:
             # Gas misst nur ein Gaszähler. Ohne Vorschlag wählt Home Assistant die erste
             # Zeile vor, und die Energie in kWh daneben ginge als Strom hinaus.
             chosen = "gas"
@@ -421,13 +425,36 @@ class MeterSubentryFlow(ConfigSubentryFlow):
                 options=[
                     SelectOptionDict(
                         value=entry.entity_id,
-                        label=f"{entry_name(self.hass, entry)}: "
+                        label=f"{self._sensor_name(entry)}: "
                         f"{current_value(self.hass, entry)}",
                     )
                     for entry in entries
                 ],
                 mode=SelectSelectorMode.LIST,
             )
+        )
+
+    @callback
+    def _sensor_name(self, entry: er.RegistryEntry) -> str:
+        """Name des Sensors; steht er neben fremden, mit dem seines Geräts."""
+        if self._device_id is None and (state := self.hass.states.get(entry.entity_id)):
+            return state.name
+        return entry_name(self.hass, entry)
+
+    @callback
+    def _used_elsewhere(self, sensors: Mapping[str, str]) -> bool:
+        """Ob ein frei gewählter Sensor schon zu einem anderen Zähler gehört."""
+        if self._device_id is not None:
+            return False
+        own = (
+            self._get_reconfigure_subentry().subentry_id
+            if self.source == SOURCE_RECONFIGURE
+            else None
+        )
+        return any(
+            not set(sensors.values()).isdisjoint(meter.data[CONF_SENSORS].values())
+            for meter in self._get_entry().subentries.values()
+            if meter.subentry_id != own
         )
 
     @staticmethod
@@ -472,7 +499,7 @@ class MeterSubentryFlow(ConfigSubentryFlow):
                 for role, ident in self._old.items()
                 if ident in shown
             }
-            if self.source != SOURCE_RECONFIGURE:
+            if self.source != SOURCE_RECONFIGURE and self._device_id:
                 # Ein HausMeter-Lesekopf sagt selbst, was er misst.
                 values = {
                     role: entry.entity_id
@@ -501,6 +528,9 @@ class MeterSubentryFlow(ConfigSubentryFlow):
                 # sie niemand.
                 place = next((k for k, v in sections.items() if field in v), field)
                 errors[place] = error
+            elif self._used_elsewhere(sensors):
+                # Er würde doppelt gezählt.
+                errors["base"] = "used_elsewhere"
             else:
                 return self._save(
                     sensors,
@@ -581,6 +611,8 @@ class MeterSubentryFlow(ConfigSubentryFlow):
             CONF_METER_NUMBER: number,
             CONF_POSITIVE: positive,
         }
+        if self._device_id is None:
+            data[CONF_NAME] = self._name
         if self.source == SOURCE_RECONFIGURE:
             return self.async_update_and_abort(
                 self._get_entry(),
@@ -589,5 +621,9 @@ class MeterSubentryFlow(ConfigSubentryFlow):
                 data=data,
             )
         return self.async_create_entry(
-            title=self._title, data=data, unique_id=self._ident
+            title=self._title,
+            data=data,
+            # Daran hängt der Verlauf in HausMeter. Ein selbst benannter Zähler bekommt
+            # eine eigene Kennung: Name und Sensoren dürfen sich ändern.
+            unique_id=self._device_id or uuid4().hex,
         )

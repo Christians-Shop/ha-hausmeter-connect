@@ -10,9 +10,6 @@
 Wechselrichter, Wallboxen und alles andere, was Home Assistant als Energie,
 Leistung, Spannung oder Strom kennt. Du wählst aus, was HausMeter bekommt.
 
-> [!NOTE]
-> Die Integration ist in Vorbereitung, es gibt noch keine Veröffentlichung.
-
 **Nicht verwechseln:** [HausMeter](https://github.com/Christians-Shop/ha-hausmeter)
 holt die Werte der HausMeter-Leseköpfe *in* Home Assistant. HausMeter Connect
 geht den umgekehrten Weg, von Home Assistant in die Cloud.
@@ -228,13 +225,6 @@ HausMeter Connect und bearbeite oder entferne den genannten Zähler.
 
 </details>
 
-<details>
-<summary><b>Reparaturhinweis „Zu viele Sensoren an einem Gerät“</b></summary>
-
-Wähle statt des ganzen Geräts die einzelnen Sensoren, die du brauchst.
-
-</details>
-
 ### Fehler melden
 
 Lege ein [Issue](https://github.com/Christians-Shop/ha-hausmeter-connect/issues)
@@ -245,8 +235,8 @@ Diagnose herunterladen*. Sie enthalten weder Zugangsdaten noch Namen.
 
 Mit der Auswahl gehen Name, Hersteller, Modell und Seriennummer des Geräts und die
 Namen seiner Sensoren an HausMeter, damit du es dort erkennst. Messwerte und die
-Zählernummer, falls du eine zugeordnet hast, folgen erst nach deiner Zulassung. Nicht gewählte Geräte erfährt HausMeter nicht. Die
-Zugangsdaten sind Teil deiner Home-Assistant-Backups.
+Zählernummer, falls du eine zugeordnet hast, folgen erst nach deiner Zulassung.
+Nicht gewählte Geräte erfährt HausMeter nicht. Die Zugangsdaten sind Teil deiner Home-Assistant-Backups.
 
 ## Entfernen
 

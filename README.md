@@ -29,10 +29,10 @@ geht den umgekehrten Weg, von Home Assistant in die Cloud.
 ## Voraussetzungen
 
 1. Home Assistant **2026.10** oder neuer.
-2. Ein HausMeter-Konto mit einer Anlage, an der ein HausMeter-Lesekopf verbunden
-   ist.
-3. An der Anlage ist noch kein HausMeter Gateway und kein anderes Home Assistant
-   gekoppelt.
+2. Ein HausMeter-Konto mit einer Anlage, an der ein gekaufter HausMeter-Lesekopf
+   verbunden ist. Mit einem erweiterten Konto geht es auch ohne Lesekopf.
+3. An der Anlage ist noch kein anderes Home Assistant gekoppelt. Ein HausMeter
+   Gateway darf daneben laufen.
 4. Internetzugang, ausgehend zu `app.hausmeter.de` (HTTPS) und zum Port 8883
    (MQTT mit TLS). In deinem Router musst du nichts freigeben.
 
@@ -168,10 +168,11 @@ mode: single
 
 ## Bekannte Grenzen
 
-- Je HausMeter-Anlage ein HausMeter Connect **oder** ein HausMeter Gateway.
+- Je HausMeter-Anlage ein HausMeter Connect, daneben höchstens ein HausMeter Gateway.
 - Höchstens 256 Geräte und 128 Sensoren je Gerät.
 - **Doppelte Zählung:** Wähle keine Geräte, die HausMeter schon auf anderem Weg
-  bekommt, zum Beispiel einen Lesekopf, der selbst mit der Cloud verbunden ist.
+  bekommt, zum Beispiel einen Lesekopf, der selbst mit der Cloud verbunden ist, oder
+  ein Gerät, das schon das HausMeter Gateway liest.
 - Entfernst du ein Gerät aus Home Assistant und fügst es wieder hinzu, kann es für
   HausMeter ein neues Gerät sein. Umbenennen ist unbedenklich.
 - Ein aus einem Backup kopiertes zweites Home Assistant meldet sich mit derselben
@@ -205,8 +206,8 @@ Fehlt der Sensor in dieser Liste, hat er keine passende Zustandsklasse, siehe
 <summary><b>„HausMeter hat die Anfrage nicht angenommen“ oder keine Freigabe möglich</b></summary>
 
 Beim Eingeben des Codes sagt HausMeter, warum sich die Installation nicht
-freigeben lässt. Häufig ist an der Anlage schon ein Gateway gekoppelt oder noch
-kein Lesekopf verbunden.
+freigeben lässt. Häufig ist an der Anlage schon ein anderes Home Assistant
+gekoppelt oder noch kein Lesekopf verbunden.
 
 </details>
 

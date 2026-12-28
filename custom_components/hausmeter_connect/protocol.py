@@ -17,9 +17,9 @@ from typing import Any, Final
 VERSION: Final = 2
 CLOUD_STATUS_TOPIC: Final = "hm/v2/cloud/status"
 
-# Für die Cloud ist die Integration ein Gateway: ein Gerät, das für andere
-# Geräte (Knoten) spricht.
-DEVICE_TYPE: Final = "hausmeter_gateway"
+# Für die Cloud ist die Integration ein eigener Gerätetyp, der sich wie ein
+# Gateway verhält: ein Gerät, das für andere Geräte (Knoten) spricht.
+DEVICE_TYPE: Final = "hausmeter_connect"
 PRODUCT: Final = "HausMeter Connect"
 MANUFACTURER: Final = "HausMeter"
 

@@ -93,7 +93,7 @@ async def test_pair(hass: HomeAssistant, pairing: FakePairing) -> None:
     assert pairing.requests == [
         {
             "serialNumber": serial,
-            "deviceType": "hausmeter_gateway",
+            "deviceType": "hausmeter_connect",
             "firmwareVersion": "0.1.0",
         }
     ]

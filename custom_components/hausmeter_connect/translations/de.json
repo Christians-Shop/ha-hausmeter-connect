@@ -34,42 +34,142 @@
       "reconfigure_successful": "Home Assistant ist neu gekoppelt."
     }
   },
-  "options": {
-    "step": {
-      "init": {
-        "title": "Zähler auswählen",
-        "description": "Wähle, was HausMeter bekommen soll. Danach lässt du jedes Gerät in HausMeter noch einmal zu, erst dann werden Werte gesendet.",
-        "data": {
-          "devices": "Geräte",
-          "entities": "Einzelne Sensoren"
+  "config_subentries": {
+    "meter": {
+      "entry_type": "Zähler",
+      "initiate_flow": {
+        "user": "Zähler hinzufügen",
+        "reconfigure": "Zähler bearbeiten"
+      },
+      "step": {
+        "user": {
+          "title": "Zähler hinzufügen",
+          "description": "Wähle ein Gerät aus Home Assistant. Danach wählst du den Typ und ordnest die Entitäten zu. Gesendet wird erst, wenn du den Zähler auch in HausMeter zugelassen hast.",
+          "data": {
+            "device": "Gerät",
+            "entity": "Oder: Sensor ohne Gerät"
+          },
+          "data_description": {
+            "device": "Wähle keinen Lesekopf, der schon selbst mit HausMeter verbunden ist, er würde doppelt gezählt.",
+            "entity": "Nur für Sensoren, die zu keinem Gerät gehören, etwa selbst angelegte Vorlagen."
+          }
         },
-        "data_description": {
-          "devices": "Ein Gerät bringt alle Sensoren für Energie, Leistung, Spannung und Strom mit, auch später hinzukommende. Wähle keine Leseköpfe, die schon selbst mit HausMeter verbunden sind, sie würden doppelt gezählt.",
-          "entities": "Für Sensoren ohne Gerät, oder wenn du nicht alle Sensoren eines Geräts senden willst."
+        "type": {
+          "title": "Typ in HausMeter",
+          "description": "Was ist „{name}“? Zur Wahl steht, was zu seinen Sensoren passt. Home Assistant unterscheidet das nicht.\n\nNimm für einen Wechselrichter mit Batterie „Wechselrichter“. „Speicher“ ist für eine Batterie, die ein eigenes Gerät ist. HausMeter übernimmt den Typ, wenn du das Gerät dort zulässt.",
+          "data": {
+            "type": "Typ"
+          }
+        },
+        "assign": {
+          "title": "Entitäten zuordnen",
+          "description": "Ordne den Werten in HausMeter die Entitäten von „{name}“ zu. Was leer bleibt, wird nicht gesendet.\n\nEine falsche Zuordnung lässt sich für schon gesendete Werte nicht mehr berichtigen. Nimm für Zählerstände nur fortlaufende Werte, keine, die täglich oder monatlich auf null springen.",
+          "data": {
+            "energy_import_total": "Bezug gesamt (Zählerstand)",
+            "energy_import_t1": "Bezug Tarif 1 (HT, Zählerstand)",
+            "energy_import_t2": "Bezug Tarif 2 (NT, Zählerstand)",
+            "energy_export_total": "Einspeisung gesamt (Zählerstand)",
+            "power_total": "Leistung gesamt",
+            "heat_energy": "Wärmemenge (Zählerstand)",
+            "heat_power": "Wärmeleistung",
+            "meter_number": "Zählernummer (freiwillig)",
+            "battery_soc": "Ladezustand",
+            "battery_power": "Batterieleistung (ein Sensor)",
+            "battery_power_positive": "Ein positiver Wert heißt",
+            "battery_charge_power": "Oder: Ladeleistung",
+            "battery_discharge_power": "Und: Entladeleistung",
+            "battery_energy_charged": "Geladen gesamt (Zählerstand)",
+            "battery_energy_discharged": "Entladen gesamt (Zählerstand)"
+          },
+          "data_description": {
+            "meter_number": "Die Entität, in der die Nummer deines Zählers steht. HausMeter zeigt sie dir beim Anlegen des Zählers an.",
+            "battery_charge_power": "Nur wenn Laden und Entladen in zwei Sensoren stehen, beide mit positiven Werten."
+          },
+          "sections": {
+            "phases": {
+              "name": "Einzelne Phasen",
+              "data": {
+                "power_l1": "Leistung L1",
+                "power_l2": "Leistung L2",
+                "power_l3": "Leistung L3",
+                "voltage_l1": "Spannung L1",
+                "voltage_l2": "Spannung L2",
+                "voltage_l3": "Spannung L3",
+                "current_l1": "Strom L1",
+                "current_l2": "Strom L2",
+                "current_l3": "Strom L3"
+              }
+            },
+            "pv": {
+              "name": "PV-Eingang",
+              "data": {
+                "pv_power": "PV-Leistung (positiv bei Erzeugung)",
+                "pv_energy": "PV-Ertrag gesamt (Zählerstand)"
+              }
+            },
+            "battery": {
+              "name": "Batterie",
+              "data": {
+                "battery_soc": "Ladezustand",
+                "battery_power": "Batterieleistung (ein Sensor)",
+                "battery_power_positive": "Ein positiver Wert heißt",
+                "battery_charge_power": "Oder: Ladeleistung",
+                "battery_discharge_power": "Und: Entladeleistung",
+                "battery_energy_charged": "Geladen gesamt (Zählerstand)",
+                "battery_energy_discharged": "Entladen gesamt (Zählerstand)"
+              },
+              "data_description": {
+                "battery_charge_power": "Nur wenn Laden und Entladen in zwei Sensoren stehen, beide mit positiven Werten."
+              }
+            },
+            "ac": {
+              "name": "Netzseite",
+              "data": {
+                "ac_power": "Leistung am Netzanschluss des Wechselrichters",
+                "ac_power_positive": "Ein positiver Wert heißt",
+                "ac_energy_import": "Aus dem Hausnetz bezogen (Zählerstand)",
+                "ac_energy_export": "Ins Hausnetz abgegeben (Zählerstand)"
+              }
+            }
+          }
         }
       },
-      "roles": {
-        "title": "Was misst der Sensor?",
-        "description": "Home Assistant weiß nicht, ob ein Zählerstand Bezug oder Einspeisung ist ({count} Sensoren). Ohne Angabe kommt der Wert in HausMeter an, lässt sich dort aber nicht als Zähler führen. Eine falsche Angabe lässt sich für schon gesendete Werte nicht mehr berichtigen, lass im Zweifel „Keine Angabe“ stehen.\n\nGib Bezug und Einspeisung nur bei fortlaufenden Zählerständen an, nicht bei Werten, die täglich oder monatlich auf null springen."
+      "error": {
+        "choose_one": "Wähle entweder ein Gerät oder einen Sensor.",
+        "no_unique_id": "Dieser Sensor hat keine eindeutige Kennung. Sein Verlauf bräche beim Umbenennen ab. Gib ihm in seiner Konfiguration eine „unique_id“.",
+        "no_sensors": "Hier gibt es keinen aktiven Sensor für Energie, Leistung, Spannung oder Strom.",
+        "already_configured": "Diesen Zähler gibt es schon. Du kannst ihn in der Liste bearbeiten.",
+        "nothing_selected": "Ordne mindestens einem Wert eine Entität zu.",
+        "used_twice": "Jede Entität lässt sich nur einem Wert zuordnen.",
+        "direction_missing": "Gib an, was ein positiver Wert der Leistung bedeutet. HausMeter Connect rät das nicht.",
+        "power_twice": "Wähle für die Batterie entweder einen Sensor mit beiden Richtungen oder Lade- und Entladeleistung.",
+        "power_incomplete": "Zur Ladeleistung gehört die Entladeleistung, und umgekehrt. Wähle beide."
+      },
+      "abort": {
+        "too_many_meters": "HausMeter nimmt höchstens {limit} Zähler an.",
+        "no_sensors": "Von diesem Zähler gibt es in Home Assistant keinen aktiven Sensor mehr. Du kannst ihn entfernen."
       }
-    },
-    "error": {
-      "no_unique_id": "Mindestens ein Sensor hat keine eindeutige Kennung. Sein Verlauf bräche beim Umbenennen ab. Gib ihm in seiner Konfiguration eine „unique_id“.",
-      "too_many_devices": "HausMeter nimmt höchstens {limit} Geräte an."
     }
   },
   "selector": {
-    "role": {
+    "meter_type": {
       "options": {
-        "none": "Keine Angabe",
-        "import": "Bezug (Zählerstand)",
-        "import_t1": "Bezug Tarif 1 (HT)",
-        "import_t2": "Bezug Tarif 2 (NT)",
-        "export": "Einspeisung (Zählerstand)",
-        "total": "Gesamt",
-        "l1": "Phase L1",
-        "l2": "Phase L2",
-        "l3": "Phase L3"
+        "electricity": "Stromzähler",
+        "heat": "Wärmemengenzähler",
+        "inverter": "Wechselrichter",
+        "storage": "Speicher"
+      }
+    },
+    "battery_power_positive": {
+      "options": {
+        "charging": "Batterie lädt",
+        "discharging": "Batterie entlädt"
+      }
+    },
+    "ac_power_positive": {
+      "options": {
+        "importing": "Wechselrichter bezieht Strom",
+        "exporting": "Wechselrichter gibt Strom ab"
       }
     }
   },
@@ -96,12 +196,8 @@
   },
   "issues": {
     "selection_missing": {
-      "title": "Für HausMeter gewählte Geräte fehlen",
-      "description": "{count} Einträge deiner Auswahl gibt es in Home Assistant nicht mehr. Für sie werden keine Werte gesendet.\n\nÖffne HausMeter Connect unter Einstellungen → Geräte & Dienste, wähle „Konfigurieren“, prüfe die Auswahl und speichere sie."
-    },
-    "too_many_datapoints": {
-      "title": "Zu viele Sensoren an einem Gerät",
-      "description": "HausMeter nimmt höchstens {limit} Sensoren je Gerät an. Diese Geräte haben mehr und werden deshalb nicht gesendet: {devices}\n\nÖffne HausMeter Connect unter Einstellungen → Geräte & Dienste, wähle „Konfigurieren“ und nimm statt des ganzen Geräts einzelne Sensoren."
+      "title": "Für HausMeter gewählte Zähler fehlen",
+      "description": "Von diesen Zählern gibt es das Gerät oder einzelne Sensoren in Home Assistant nicht mehr: {meters}\n\nÖffne HausMeter Connect unter Einstellungen → Geräte & Dienste und bearbeite oder entferne sie."
     }
   },
   "exceptions": {

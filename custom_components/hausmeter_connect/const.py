@@ -21,15 +21,18 @@ CONF_PASSWORD: Final = "password"
 CONF_BASE_TOPIC: Final = "base_topic"
 CONF_SITE_NAME: Final = "site_name"
 
-# Optionen: Geräte als Geräte-ID, Sensoren und Rollen als Registry-ID. Beide
-# überstehen eine Umbenennung.
-CONF_DEVICES: Final = "devices"
-CONF_ENTITIES: Final = "entities"
-CONF_ROLES: Final = "roles"
+# Ein Untereintrag je Zähler. Gerät als Geräte-ID, Sensoren als Rolle → Registry-ID;
+# beide Kennungen überstehen eine Umbenennung.
+SUBENTRY_METER: Final = "meter"
+CONF_DEVICE: Final = "device"
+CONF_ENTITY: Final = "entity"
+CONF_POSITIVE: Final = "positive"
+CONF_METER_NUMBER: Final = "meter_number"
+CONF_SENSORS: Final = "sensors"
+CONF_TYPE: Final = "type"
 
 SEND_INTERVAL: Final = timedelta(seconds=60)
 
 BUFFER_FILE: Final = f"{DOMAIN}.db"
 
 ISSUE_MISSING: Final = "selection_missing"
-ISSUE_TOO_MANY: Final = "too_many_datapoints"

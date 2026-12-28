@@ -34,42 +34,142 @@
       "reconfigure_successful": "Home Assistant has been paired again."
     }
   },
-  "options": {
-    "step": {
-      "init": {
-        "title": "Select meters",
-        "description": "Select what HausMeter should receive. Afterwards you allow each device once more in HausMeter; only then are values sent.",
-        "data": {
-          "devices": "Devices",
-          "entities": "Individual sensors"
+  "config_subentries": {
+    "meter": {
+      "entry_type": "Meter",
+      "initiate_flow": {
+        "user": "Add meter",
+        "reconfigure": "Edit meter"
+      },
+      "step": {
+        "user": {
+          "title": "Add meter",
+          "description": "Select a device from Home Assistant. Next you choose the type and assign the entities. Values are only sent once you have also allowed the meter in HausMeter.",
+          "data": {
+            "device": "Device",
+            "entity": "Or: sensor without a device"
+          },
+          "data_description": {
+            "device": "Do not select a reading head that is already connected to HausMeter itself, it would be counted twice.",
+            "entity": "Only for sensors that do not belong to a device, such as your own templates."
+          }
         },
-        "data_description": {
-          "devices": "A device includes all of its energy, power, voltage and current sensors, also those added later. Do not select reading heads that are already connected to HausMeter themselves, they would be counted twice.",
-          "entities": "For sensors without a device, or if you do not want to send all sensors of a device."
+        "type": {
+          "title": "Type in HausMeter",
+          "description": "What is “{name}”? You can choose what fits its sensors. Home Assistant does not make this distinction.\n\nFor an inverter with a battery, choose “Inverter”. “Storage” is for a battery that is its own device. HausMeter takes over the type when you allow the device there.",
+          "data": {
+            "type": "Type"
+          }
+        },
+        "assign": {
+          "title": "Assign entities",
+          "description": "Assign the entities of “{name}” to the values in HausMeter. Whatever stays empty is not sent.\n\nA wrong assignment cannot be corrected for values already sent. For meter readings only use continuous values, none that reset to zero daily or monthly.",
+          "data": {
+            "energy_import_total": "Total import (meter reading)",
+            "energy_import_t1": "Import tariff 1 (peak, meter reading)",
+            "energy_import_t2": "Import tariff 2 (off-peak, meter reading)",
+            "energy_export_total": "Total export (meter reading)",
+            "power_total": "Total power",
+            "heat_energy": "Heat energy (meter reading)",
+            "heat_power": "Heat power",
+            "meter_number": "Meter number (optional)",
+            "battery_soc": "State of charge",
+            "battery_power": "Battery power (one sensor)",
+            "battery_power_positive": "A positive value means",
+            "battery_charge_power": "Or: charging power",
+            "battery_discharge_power": "And: discharging power",
+            "battery_energy_charged": "Total charged (meter reading)",
+            "battery_energy_discharged": "Total discharged (meter reading)"
+          },
+          "data_description": {
+            "meter_number": "The entity that holds the number of your meter. HausMeter shows it to you when you create the meter.",
+            "battery_charge_power": "Only if charging and discharging are two sensors, both with positive values."
+          },
+          "sections": {
+            "phases": {
+              "name": "Individual phases",
+              "data": {
+                "power_l1": "Power L1",
+                "power_l2": "Power L2",
+                "power_l3": "Power L3",
+                "voltage_l1": "Voltage L1",
+                "voltage_l2": "Voltage L2",
+                "voltage_l3": "Voltage L3",
+                "current_l1": "Current L1",
+                "current_l2": "Current L2",
+                "current_l3": "Current L3"
+              }
+            },
+            "pv": {
+              "name": "PV input",
+              "data": {
+                "pv_power": "PV power (positive when generating)",
+                "pv_energy": "Total PV yield (meter reading)"
+              }
+            },
+            "battery": {
+              "name": "Battery",
+              "data": {
+                "battery_soc": "State of charge",
+                "battery_power": "Battery power (one sensor)",
+                "battery_power_positive": "A positive value means",
+                "battery_charge_power": "Or: charging power",
+                "battery_discharge_power": "And: discharging power",
+                "battery_energy_charged": "Total charged (meter reading)",
+                "battery_energy_discharged": "Total discharged (meter reading)"
+              },
+              "data_description": {
+                "battery_charge_power": "Only if charging and discharging are two sensors, both with positive values."
+              }
+            },
+            "ac": {
+              "name": "Grid side",
+              "data": {
+                "ac_power": "Power at the inverter's grid connection",
+                "ac_power_positive": "A positive value means",
+                "ac_energy_import": "Drawn from the home (meter reading)",
+                "ac_energy_export": "Delivered to the home (meter reading)"
+              }
+            }
+          }
         }
       },
-      "roles": {
-        "title": "What does the sensor measure?",
-        "description": "Home Assistant does not know whether a meter reading is grid import or export ({count} sensors). Without this information the value arrives in HausMeter but cannot be used as a meter there. A wrong choice cannot be corrected for values already sent, so leave “Not specified” if in doubt.\n\nOnly choose import or export for continuous meter readings, not for values that reset to zero daily or monthly."
+      "error": {
+        "choose_one": "Select either a device or a sensor.",
+        "no_unique_id": "This sensor has no unique ID. Its history would break when renamed. Give it a “unique_id” in its configuration.",
+        "no_sensors": "There is no enabled sensor for energy, power, voltage or current here.",
+        "already_configured": "This meter already exists. You can edit it in the list.",
+        "nothing_selected": "Assign an entity to at least one value.",
+        "used_twice": "Each entity can only be assigned to one value.",
+        "direction_missing": "Say what a positive power value means. HausMeter Connect does not guess.",
+        "power_twice": "For the battery, choose either one sensor for both directions or charging and discharging power.",
+        "power_incomplete": "Charging power needs discharging power, and vice versa. Choose both."
+      },
+      "abort": {
+        "too_many_meters": "HausMeter accepts at most {limit} meters.",
+        "no_sensors": "This meter no longer has an enabled sensor in Home Assistant. You can remove it."
       }
-    },
-    "error": {
-      "no_unique_id": "At least one sensor has no unique ID. Its history would break when renamed. Give it a “unique_id” in its configuration.",
-      "too_many_devices": "HausMeter accepts at most {limit} devices."
     }
   },
   "selector": {
-    "role": {
+    "meter_type": {
       "options": {
-        "none": "Not specified",
-        "import": "Import (meter reading)",
-        "import_t1": "Import tariff 1 (peak)",
-        "import_t2": "Import tariff 2 (off-peak)",
-        "export": "Export (meter reading)",
-        "total": "Total",
-        "l1": "Phase L1",
-        "l2": "Phase L2",
-        "l3": "Phase L3"
+        "electricity": "Electricity meter",
+        "heat": "Heat meter",
+        "inverter": "Inverter",
+        "storage": "Storage"
+      }
+    },
+    "battery_power_positive": {
+      "options": {
+        "charging": "Battery is charging",
+        "discharging": "Battery is discharging"
+      }
+    },
+    "ac_power_positive": {
+      "options": {
+        "importing": "Inverter draws power",
+        "exporting": "Inverter delivers power"
       }
     }
   },
@@ -96,12 +196,8 @@
   },
   "issues": {
     "selection_missing": {
-      "title": "Devices selected for HausMeter are missing",
-      "description": "{count} entries of your selection no longer exist in Home Assistant. No values are sent for them.\n\nOpen HausMeter Connect under Settings → Devices & services, select “Configure”, check the selection and save it."
-    },
-    "too_many_datapoints": {
-      "title": "Too many sensors on one device",
-      "description": "HausMeter accepts at most {limit} sensors per device. These devices have more and are therefore not sent: {devices}\n\nOpen HausMeter Connect under Settings → Devices & services, select “Configure” and pick individual sensors instead of the whole device."
+      "title": "Meters selected for HausMeter are missing",
+      "description": "The device or individual sensors of these meters no longer exist in Home Assistant: {meters}\n\nOpen HausMeter Connect under Settings → Devices & services and edit or remove them."
     }
   },
   "exceptions": {

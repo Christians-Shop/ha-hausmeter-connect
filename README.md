@@ -10,9 +10,6 @@
 Wechselrichter, Wallboxen und alles andere, was Home Assistant als Energie,
 Leistung, Spannung oder Strom kennt. Du wählst aus, was HausMeter bekommt.
 
-> [!NOTE]
-> Die Integration ist in Vorbereitung, es gibt noch keine Veröffentlichung.
-
 **Nicht verwechseln:** [HausMeter](https://github.com/Christians-Shop/ha-hausmeter)
 holt die Werte der HausMeter-Leseköpfe *in* Home Assistant. HausMeter Connect
 geht den umgekehrten Weg, von Home Assistant in die Cloud.
@@ -29,10 +26,10 @@ geht den umgekehrten Weg, von Home Assistant in die Cloud.
 ## Voraussetzungen
 
 1. Home Assistant **2026.10** oder neuer.
-2. Ein HausMeter-Konto mit einer Anlage, an der ein HausMeter-Lesekopf verbunden
-   ist.
-3. An der Anlage ist noch kein HausMeter Gateway und kein anderes Home Assistant
-   gekoppelt.
+2. Ein HausMeter-Konto mit einer Anlage, an der ein gekaufter HausMeter-Lesekopf
+   verbunden ist. Mit einem erweiterten Konto geht es auch ohne Lesekopf.
+3. An der Anlage ist noch kein anderes Home Assistant gekoppelt. Ein HausMeter
+   Gateway darf daneben laufen.
 4. Internetzugang, ausgehend zu `app.hausmeter.de` (HTTPS) und zum Port 8883
    (MQTT mit TLS). In deinem Router musst du nichts freigeben.
 
@@ -40,8 +37,9 @@ geht den umgekehrten Weg, von Home Assistant in die Cloud.
 
 | Geräteklasse | Zustandsklasse | Rolle in HausMeter |
 |---|---|---|
-| Energie | `total`, `total_increasing` | Bezug (gesamt, Tarif 1, Tarif 2), Einspeisung |
-| Leistung | `measurement` | Gesamt, Phase L1, L2, L3 |
+| Energie | `total`, `total_increasing` | Strom: Bezug (gesamt, Tarif 1, Tarif 2), Einspeisung gesamt. Wärme: Wärmemenge. PV-Ertrag, geladen, entladen, Netzseite |
+| Leistung | `measurement` | Strom: Gesamt, Phase L1, L2, L3. Wärme: Wärmeleistung. PV, Batterie, Netzseite |
+| Ladezustand (Batterie) | `measurement` | Ladezustand eines Speichers oder Wechselrichters |
 | Spannung | `measurement` | Phase L1, L2, L3 |
 | Strom | `measurement` | Phase L1, L2, L3 |
 
@@ -49,7 +47,7 @@ Einheiten rechnet die Integration selbst um. Der Sensor braucht eine **eindeutig
 Kennung** (`unique_id`). Sensoren aus Integrationen haben sie, bei selbst
 geschriebenen Vorlagen trägst du sie nach.
 
-**Nicht unterstützt:** Temperatur, Wasser, Gas, Ladestand und Sensoren, die nur
+**Nicht unterstützt:** Temperatur, Wasser, Gas und Sensoren, die nur
 Text liefern.
 
 ### evcc
@@ -86,24 +84,39 @@ starten. Updates musst du dann selbst einspielen.
 2. Home Assistant zeigt einen **Code** und einen Link. Öffne den Link, melde dich
    in HausMeter an und gib die Installation für deine Anlage frei. Der Code gilt
    15 Minuten.
-3. Wähle in Home Assistant, was HausMeter bekommen soll.
-4. **Lass jedes Gerät in HausMeter zu.** Erst dann gehen Werte hinaus.
+3. Füge in Home Assistant deine Zähler hinzu, einen nach dem anderen.
+4. **Lass jeden Zähler in HausMeter zu.** Erst dann gehen Werte hinaus.
 
-### Auswahl
+### Zähler hinzufügen und bearbeiten
 
-Du änderst sie jederzeit unter *HausMeter Connect → Konfigurieren*.
+Unter *Einstellungen → Geräte & Dienste → HausMeter Connect* steht jeder Zähler
+einzeln. Mit **Zähler hinzufügen** kommt einer dazu, bearbeiten und entfernen
+kannst du ihn jederzeit in der Liste.
 
-- **Geräte:** Ein Gerät bringt alle passenden Sensoren mit, auch später
-  hinzukommende. Kanäle, die Home Assistant als eigenes Gerät führt, wählst du
-  einzeln.
-- **Einzelne Sensoren:** für Sensoren ohne Gerät, oder wenn nicht alle Sensoren
-  eines Geräts gesendet werden sollen.
-- **Was misst der Sensor?** Home Assistant weiß nicht, ob ein Zählerstand Bezug
-  oder Einspeisung ist. HausMeter Connect rät nicht: Ohne deine Angabe kommt der
-  Wert an, lässt sich in HausMeter aber nicht als Zähler führen.
+1. **Gerät wählen**, oder einen einzelnen Sensor, der zu keinem Gerät gehört.
+   Kanäle, die Home Assistant als eigenes Gerät führt, wählst du einzeln.
+2. **Typ in HausMeter wählen:** Stromzähler, Wärmemengenzähler, Wechselrichter oder
+   Speicher. Home Assistant unterscheidet das nicht. HausMeter übernimmt den Typ,
+   wenn du das Gerät dort zulässt.
+3. **Entitäten zuordnen:** Für jeden Wert in HausMeter wählst du die passende
+   Entität. Was leer bleibt, wird nicht gesendet, auch später hinzukommende Sensoren
+   nicht. HausMeter Connect rät nicht; nur bei HausMeter-Leseköpfen steht die
+   Zuordnung fest und ist schon eingetragen. Steht die Nummer deines Zählers in
+   einer Entität, kannst du sie als **Zählernummer** mitgeben.
+
+### Wechselrichter und Speicher
+
+- Ein **Wechselrichter** hat bis zu drei Teile: PV-Eingang, Batterie und Netzseite.
+  Ordne nur zu, was dein Gerät hat. Ein Wechselrichter mit Batterie bleibt ein
+  Wechselrichter.
+- Ein **Speicher** ist eine Batterie, die in Home Assistant ein eigenes Gerät ist.
+- **Vorzeichen:** Hersteller melden Leistung verschieden. Bei Batterie und Netzseite
+  gibst du deshalb an, was ein positiver Wert bedeutet. Stehen Laden und Entladen in
+  zwei Sensoren, wählst du beide. Die PV-Leistung muss bei Erzeugung positiv sein.
+- Alle Werte müssen zum selben Gerät in Home Assistant gehören.
 
 > [!IMPORTANT]
-> Gib **Bezug** und **Einspeisung** nur bei fortlaufenden Zählerständen an, nicht
+> Gib einen **Zählerstand** nur bei fortlaufenden Werten an, nicht
 > bei Sensoren wie „Verbrauch heute“, die auf null springen. Eine falsche Angabe
 > lässt sich für schon gesendete Werte nicht mehr berichtigen.
 
@@ -113,7 +126,7 @@ Die Integration legt ein Gerät **HausMeter Connect** mit Diagnose-Sensoren an:
 
 - **Verbindung:** *Verbunden*, *Verbunden, HausMeter nimmt gerade nichts an* oder
   *Getrennt*.
-- **Zugelassene Geräte:** wie viele deiner gewählten Geräte in HausMeter
+- **Zugelassene Geräte:** wie viele deiner Zähler in HausMeter
   zugelassen sind.
 - **Zuletzt gesendet** und **Gepufferte Messungen**, beide standardmäßig
   deaktiviert.
@@ -152,10 +165,11 @@ mode: single
 
 ## Bekannte Grenzen
 
-- Je HausMeter-Anlage ein HausMeter Connect **oder** ein HausMeter Gateway.
+- Je HausMeter-Anlage ein HausMeter Connect, daneben höchstens ein HausMeter Gateway.
 - Höchstens 256 Geräte und 128 Sensoren je Gerät.
 - **Doppelte Zählung:** Wähle keine Geräte, die HausMeter schon auf anderem Weg
-  bekommt, zum Beispiel einen Lesekopf, der selbst mit der Cloud verbunden ist.
+  bekommt, zum Beispiel einen Lesekopf, der selbst mit der Cloud verbunden ist, oder
+  ein Gerät, das schon das HausMeter Gateway liest.
 - Entfernst du ein Gerät aus Home Assistant und fügst es wieder hinzu, kann es für
   HausMeter ein neues Gerät sein. Umbenennen ist unbedenklich.
 - Ein aus einem Backup kopiertes zweites Home Assistant meldet sich mit derselben
@@ -178,7 +192,8 @@ Nach dem Zulassen kann es zwei Minuten dauern.
 <details>
 <summary><b>Der Wert kommt an, ist aber kein Zähler</b></summary>
 
-Dem Sensor fehlt die Angabe, was er misst. Hole sie unter *Konfigurieren* nach.
+Ein Wert ist nicht oder falsch zugeordnet. Bearbeite den Zähler und prüfe die
+Zuordnung.
 Fehlt der Sensor in dieser Liste, hat er keine passende Zustandsklasse, siehe
 [Unterstützte Sensoren](#unterstützte-sensoren).
 
@@ -188,8 +203,8 @@ Fehlt der Sensor in dieser Liste, hat er keine passende Zustandsklasse, siehe
 <summary><b>„HausMeter hat die Anfrage nicht angenommen“ oder keine Freigabe möglich</b></summary>
 
 Beim Eingeben des Codes sagt HausMeter, warum sich die Installation nicht
-freigeben lässt. Häufig ist an der Anlage schon ein Gateway gekoppelt oder noch
-kein Lesekopf verbunden.
+freigeben lässt. Häufig ist an der Anlage schon ein anderes Home Assistant
+gekoppelt oder noch kein Lesekopf verbunden.
 
 </details>
 
@@ -203,17 +218,10 @@ bleibt erhalten.
 </details>
 
 <details>
-<summary><b>Reparaturhinweis „Für HausMeter gewählte Geräte fehlen“</b></summary>
+<summary><b>Reparaturhinweis „Für HausMeter gewählte Zähler fehlen“</b></summary>
 
 Ein gewähltes Gerät oder ein Sensor wurde aus Home Assistant entfernt. Öffne
-*Konfigurieren*, prüfe die Auswahl und speichere sie.
-
-</details>
-
-<details>
-<summary><b>Reparaturhinweis „Zu viele Sensoren an einem Gerät“</b></summary>
-
-Wähle statt des ganzen Geräts die einzelnen Sensoren, die du brauchst.
+HausMeter Connect und bearbeite oder entferne den genannten Zähler.
 
 </details>
 
@@ -226,9 +234,9 @@ Diagnose herunterladen*. Sie enthalten weder Zugangsdaten noch Namen.
 ## Datenschutz
 
 Mit der Auswahl gehen Name, Hersteller, Modell und Seriennummer des Geräts und die
-Namen seiner Sensoren an HausMeter, damit du es dort erkennst. Messwerte folgen
-erst nach deiner Zulassung. Nicht gewählte Geräte erfährt HausMeter nicht. Die
-Zugangsdaten sind Teil deiner Home-Assistant-Backups.
+Namen seiner Sensoren an HausMeter, damit du es dort erkennst. Messwerte und die
+Zählernummer, falls du eine zugeordnet hast, folgen erst nach deiner Zulassung.
+Nicht gewählte Geräte erfährt HausMeter nicht. Die Zugangsdaten sind Teil deiner Home-Assistant-Backups.
 
 ## Entfernen
 

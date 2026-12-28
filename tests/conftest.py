@@ -9,6 +9,7 @@ from typing import Any
 from unittest.mock import patch
 
 from aiohttp.test_utils import TestServer
+from homeassistant.config_entries import ConfigSubentryData
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import device_registry as dr, entity_registry as er
 import pytest
@@ -17,15 +18,16 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry
 from custom_components.hausmeter_connect.const import (
     CONF_BASE_TOPIC,
     CONF_CLIENT_ID,
-    CONF_DEVICES,
-    CONF_ENTITIES,
+    CONF_DEVICE,
     CONF_HOST,
     CONF_PASSWORD,
     CONF_PORT,
-    CONF_ROLES,
+    CONF_SENSORS,
     CONF_SITE_NAME,
+    CONF_TYPE,
     CONF_USERNAME,
     DOMAIN,
+    SUBENTRY_METER,
 )
 
 from .cloud import BASE, PASSWORD, FakeBroker, FakePairing
@@ -95,17 +97,39 @@ class House:
             {"unit_of_measurement": unit or entry.unit_of_measurement},
         )
 
-    @property
-    def options(self) -> dict[str, Any]:
-        """Zähler und Wallbox als Gerät, der lose Sensor einzeln."""
-        return {
-            CONF_DEVICES: [self.meter, self.wallbox],
-            CONF_ENTITIES: [self.ids["sensor.lose"]],
-            CONF_ROLES: {
-                self.ids["sensor.bezug"]: "import",
-                self.ids["sensor.leistung"]: "total",
+    def meter_data(
+        self, title: str, device: str | None, sensors: dict[str, str]
+    ) -> ConfigSubentryData:
+        """Ein gewählter Stromzähler, Rolle → Entitäts-ID."""
+        chosen = {role: self.ids[entity_id] for role, entity_id in sensors.items()}
+        return ConfigSubentryData(
+            data={
+                CONF_DEVICE: device,
+                CONF_TYPE: "electricity",
+                CONF_SENSORS: chosen,
             },
-        }
+            subentry_type=SUBENTRY_METER,
+            title=title,
+            unique_id=device or next(iter(chosen.values())),
+        )
+
+    @property
+    def meters(self) -> list[ConfigSubentryData]:
+        """Zähler und Wallbox als Gerät, der lose Sensor einzeln."""
+        return [
+            self.meter_data(
+                "Stromzähler",
+                self.meter,
+                {
+                    "energy_import_total": "sensor.bezug",
+                    "power_total": "sensor.leistung",
+                },
+            ),
+            self.meter_data(
+                "Wallbox", self.wallbox, {"power_total": "sensor.ladeleistung"}
+            ),
+            self.meter_data("Lose", None, {"energy_import_total": "sensor.lose"}),
+        ]
 
 
 @pytest.fixture
@@ -168,5 +192,5 @@ def entry(house: House, broker: FakeBroker) -> MockConfigEntry:
             CONF_BASE_TOPIC: BASE,
             CONF_SITE_NAME: "Musterhaus",
         },
-        options=house.options,
+        subentries_data=house.meters,
     )

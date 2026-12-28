@@ -39,7 +39,6 @@ from .const import (
     CONF_USERNAME,
     DOMAIN,
     ISSUE_MISSING,
-    ISSUE_TOO_MANY,
     SEND_INTERVAL,
 )
 from .pairing import Credentials
@@ -88,6 +87,7 @@ class HausMeterCoordinator:
         self._credentials = credentials_from(entry.data)
         self._signal = f"{DOMAIN}_{entry.entry_id}"
         self._guard = protocol.CounterGuard()
+        self._numbers: dict[str, str] = {}
         self._sending = asyncio.Lock()
         self._task: asyncio.Task[None] | None = None
         self._buffer = Buffer(buffer_path(hass))
@@ -188,41 +188,28 @@ class HausMeterCoordinator:
     async def _async_refresh_selection(self) -> None:
         """Lies die Wahl neu und melde geänderte Geräte."""
         old = self.selection
-        self.selection = resolve(self.hass, self.entry.options)
-        self._async_update_issues()
+        self.selection = resolve(
+            self.hass, self.entry.subentries.values(), self._numbers
+        )
+        self._async_update_issue()
         if self.selection.nodes != old.nodes:
             await self._cloud.set_nodes(self.selection.nodes)
         self._async_changed()
 
     @callback
-    def _async_update_issues(self) -> None:
-        for issue, active, placeholders in (
-            (
+    def _async_update_issue(self) -> None:
+        if missing := self.selection.missing:
+            ir.async_create_issue(
+                self.hass,
+                DOMAIN,
                 ISSUE_MISSING,
-                self.selection.missing > 0,
-                {"count": str(self.selection.missing)},
-            ),
-            (
-                ISSUE_TOO_MANY,
-                bool(self.selection.too_many),
-                {
-                    "devices": ", ".join(self.selection.too_many),
-                    "limit": str(protocol.MAX_DATAPOINTS),
-                },
-            ),
-        ):
-            if active:
-                ir.async_create_issue(
-                    self.hass,
-                    DOMAIN,
-                    issue,
-                    is_fixable=False,
-                    severity=ir.IssueSeverity.WARNING,
-                    translation_key=issue,
-                    translation_placeholders=placeholders,
-                )
-            else:
-                ir.async_delete_issue(self.hass, DOMAIN, issue)
+                is_fixable=False,
+                severity=ir.IssueSeverity.WARNING,
+                translation_key=ISSUE_MISSING,
+                translation_placeholders={"meters": ", ".join(missing)},
+            )
+        else:
+            ir.async_delete_issue(self.hass, DOMAIN, ISSUE_MISSING)
 
     async def _async_send(self, now: datetime) -> None:
         """Sende die aktuellen Werte aller gewählten Geräte."""
@@ -230,11 +217,13 @@ class HausMeterCoordinator:
         # Während des Starts fehlen Werte nur, weil andere Integrationen noch laden.
         if self.hass.state is not CoreState.running or ts < CLOCK_VALID_FROM:
             return
+        # Eine Zählernummer kommt oft erst nach dem Start; dann muss sie in den Katalog.
+        await self._async_refresh_selection()
         values: dict[str, dict[str, float]] = {key: {} for key in self.selection.nodes}
         for point in self.selection.points:
             if (value := read(self.hass, point)) is None:
                 continue
-            if point.role in protocol.ENERGY_ROLES and not self._guard.accept(
+            if point.role in protocol.COUNTER_ROLES and not self._guard.accept(
                 point.node, point.key, value
             ):
                 continue

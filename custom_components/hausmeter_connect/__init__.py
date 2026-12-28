@@ -13,7 +13,7 @@ from homeassistant.loader import async_get_integration
 
 from .buffer import Buffer, delete
 from .cloud import CloudClient, ConnectionFailed
-from .const import DOMAIN, ISSUE_MISSING, ISSUE_TOO_MANY
+from .const import DOMAIN, ISSUE_MISSING
 from .coordinator import (
     HausMeterConfigEntry,
     HausMeterCoordinator,
@@ -39,8 +39,14 @@ async def async_setup_entry(hass: HomeAssistant, entry: HausMeterConfigEntry) ->
             translation_placeholders={"error": str(err)},
         ) from err
     entry.runtime_data = coordinator
+    entry.async_on_unload(entry.add_update_listener(_async_updated))
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     return True
+
+
+async def _async_updated(hass: HomeAssistant, entry: HausMeterConfigEntry) -> None:
+    """Lade neu, wenn ein Zähler oder die Kopplung geändert wurde."""
+    hass.config_entries.async_schedule_reload(entry.entry_id)
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: HausMeterConfigEntry) -> bool:
@@ -57,8 +63,7 @@ async def async_remove_entry(hass: HomeAssistant, entry: HausMeterConfigEntry) -
     Die Freigabe in HausMeter hebt nur ein Mensch dort auf. Ist die Cloud nicht
     erreichbar, unterbleibt die Meldung.
     """
-    for issue in (ISSUE_MISSING, ISSUE_TOO_MANY):
-        ir.async_delete_issue(hass, DOMAIN, issue)
+    ir.async_delete_issue(hass, DOMAIN, ISSUE_MISSING)
     path = buffer_path(hass)
     client = CloudClient(
         credentials_from(entry.data),

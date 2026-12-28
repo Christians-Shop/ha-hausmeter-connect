@@ -44,14 +44,21 @@
       "step": {
         "user": {
           "title": "Add meter",
-          "description": "Select a device from Home Assistant. Next you choose the type and assign the entities. Values are only sent once you have also allowed the meter in HausMeter.",
+          "description": "Select a device from Home Assistant, or create one yourself with a name of your own. Next you choose the type and assign the entities. Values are only sent once you have also allowed the meter in HausMeter.",
           "data": {
             "device": "Device",
-            "entity": "Or: sensor without a device"
+            "name": "Or: your own name"
           },
           "data_description": {
             "device": "Do not select a reading head that is already connected to HausMeter itself, it would be counted twice.",
-            "entity": "Only for sensors that do not belong to a device, such as your own templates."
+            "name": "If there is no suitable device, or the values are spread across several. You then choose from all suitable sensors. Sensors without a unique ID (“unique_id”) are not listed."
+          }
+        },
+        "rename": {
+          "title": "Name of the meter",
+          "description": "Home Assistant reports the meter to HausMeter under this name. Renaming keeps the history.",
+          "data": {
+            "name": "Name"
           }
         },
         "type": {
@@ -83,7 +90,7 @@
             "battery_energy_discharged": "Total discharged (meter reading)"
           },
           "data_description": {
-            "gas_volume": "Choose the sensor whose value matches the display on your gas meter. HausMeter converts it to kWh itself. If none matches, close this dialog and look for your sensor under “Sensor without a device” when adding a meter.",
+            "gas_volume": "Choose the sensor whose value matches the display on your gas meter. HausMeter converts it to kWh itself. If none matches, close this dialog and add the meter with a name of your own, then you can choose from all gas sensors.",
             "meter_number": "The entity that holds the number of your meter. HausMeter shows it to you when you create the meter.",
             "battery_charge_power": "Only if charging and discharging are two sensors, both with positive values."
           },
@@ -137,15 +144,16 @@
         }
       },
       "error": {
-        "choose_one": "Select either a device or a sensor.",
-        "no_unique_id": "This sensor has no unique ID. Its history would break when renamed. Give it a “unique_id” in its configuration.",
+        "choose_one": "Either select a device or enter a name of your own.",
         "no_sensors": "There is no suitable sensor here. HausMeter needs energy, power, voltage, current or gas. Energy and gas must count up continuously, gas in m³, l or ft³.",
         "already_configured": "This meter already exists. You can edit it in the list.",
         "nothing_selected": "Assign an entity to at least one value.",
         "used_twice": "Each entity can only be assigned to one value.",
         "direction_missing": "Say what a positive power value means. HausMeter Connect does not guess.",
         "power_twice": "For the battery, choose either one sensor for both directions or charging and discharging power.",
-        "power_incomplete": "Charging power needs discharging power, and vice versa. Choose both."
+        "power_incomplete": "Charging power needs discharging power, and vice versa. Choose both.",
+        "name_missing": "Enter a name.",
+        "used_elsewhere": "One of these entities already belongs to another meter. It would be counted twice."
       },
       "abort": {
         "too_many_meters": "HausMeter accepts at most {limit} meters.",

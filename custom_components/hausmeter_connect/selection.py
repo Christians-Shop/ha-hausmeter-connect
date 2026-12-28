@@ -36,6 +36,7 @@ from homeassistant.util.unit_conversion import (
 from .const import (
     CONF_DEVICE,
     CONF_METER_NUMBER,
+    CONF_NAME,
     CONF_POSITIVE,
     CONF_SENSORS,
     CONF_TYPE,
@@ -244,9 +245,16 @@ def fitting_roles(entry: er.RegistryEntry) -> tuple[str, ...]:
 
 
 @callback
-def usable_entries(hass: HomeAssistant, device_id: str) -> list[er.RegistryEntry]:
-    """Alle Sensoren eines Geräts, die zu einer Rolle passen."""
-    found = er.async_entries_for_device(er.async_get(hass), device_id)
+def usable_entries(
+    hass: HomeAssistant, device_id: str | None
+) -> list[er.RegistryEntry]:
+    """Sensoren, die zu einer Rolle passen: die eines Geräts, ohne Angabe alle."""
+    registry = er.async_get(hass)
+    found: Iterable[er.RegistryEntry] = (
+        er.async_entries_for_device(registry, device_id)
+        if device_id is not None
+        else registry.entities.values()
+    )
     usable = [entry for entry in found if fitting_roles(entry)]
     if all(fitting_roles(entry) == ("battery_soc",) for entry in usable):
         return []
@@ -334,14 +342,14 @@ def resolve(
             ),
             key=lambda member: member[0].entity_id,
         )
-        # Ein Sensor ohne Gerät ist sein eigener Knoten.
         key = node_key(meter.unique_id or "")
         if key is None or not members or (device_id and device is None):
             continue
         name = (
             device.name_by_user or device.name
             if device is not None
-            else entry_name(hass, members[0][0])
+            # Bis 0.2.0 stand hier ein einzelner Sensor ohne eigenen Namen.
+            else meter.data.get(CONF_NAME) or entry_name(hass, members[0][0])
         )
         # Hersteller und Modell stehen bei einem Kindgerät am Hauptgerät.
         hardware = (

@@ -5,6 +5,6 @@ pytest-homeassistant-custom-component==0.13.375
 # die nicht zu seinen eigenen Fixtures passt.
 habluetooth==7.1.2
 # Von HA 2026.10.4 festgelegte Version.
-paho-mqtt==2.1.0
+paho-mqtt==2.2.0
 mypy==2.5.0
 ruff==0.14.0

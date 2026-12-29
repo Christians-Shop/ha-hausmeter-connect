@@ -87,7 +87,10 @@ starten. Updates musst du dann selbst einspielen.
    in HausMeter an und gib die Installation für deine Anlage frei. Der Code gilt
    15 Minuten.
 3. Füge in Home Assistant deine Zähler hinzu, einen nach dem anderen.
-4. **Lass jeden Zähler in HausMeter zu.** Erst dann gehen Werte hinaus.
+4. **Lass jeden Zähler in HausMeter zu**, unter *Zähler & Geräte*. Erst dann gehen
+   Werte hinaus.
+5. Nach ein bis zwei Minuten schlägt HausMeter dort den Zähler vor. Bestätige mit
+   **Zähler anlegen**.
 
 ### Zähler hinzufügen und bearbeiten
 
@@ -227,6 +230,9 @@ Fehlt der Sensor in dieser Liste, hat er keine passende Zustandsklasse, siehe
 Beim Eingeben des Codes sagt HausMeter, warum sich die Installation nicht
 freigeben lässt. Häufig ist an der Anlage schon ein anderes Home Assistant
 gekoppelt oder noch kein Lesekopf verbunden.
+
+Willst du dieselbe Installation neu koppeln, entferne sie zuerst in HausMeter von
+der Anlage.
 
 </details>
 

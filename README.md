@@ -61,8 +61,8 @@ Ladeziel lassen sich über HausMeter Connect nicht ändern.
 
 ## Installation
 
-Einmalig über den Home-Assistant-Marketplace. Solange HausMeter Connect nicht im
-Katalog steht, bindet dieser Knopf das Repository ein:
+HausMeter Connect steht im Home-Assistant-Marketplace. Suche dort danach oder öffne
+es mit diesem Knopf:
 
 [![HausMeter Connect im Marketplace öffnen](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=Christians-Shop&repository=ha-hausmeter-connect&category=integration)
 
